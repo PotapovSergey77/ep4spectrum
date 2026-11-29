@@ -730,8 +730,7 @@ module T80 (
 					// Save_ALU carries their result to the register, but
 					// the ALU never assigns F_Out for them - they compute
 					// no flags, so the SCF after one must see Q clear.
-					// z80ccf fails exactly its SET and RES tests otherwise
-					// (ported from ZX_Bulbulator B0152).
+					// z80ccf fails exactly its SET and RES tests otherwise.
 					if (ALU_Op_r != 4'b1010 && ALU_Op_r != 4'b1011)
 						q_now <= 1'b1;
 					if (Mode == 3) begin
@@ -791,7 +790,7 @@ module T80 (
 					// ALU commit, so Q was never set (z80ccf 081..084).
 					// Here and not in the ungated I_BT line below: that one
 					// fires again in the next instruction's M1, after the
-					// fetch has already cleared q_now (Bulbulator B0152).
+					// fetch has already cleared q_now.
 					q_now <= 1'b1;
 					F[Flag_X] <= ALU_Q[3];
 					F[Flag_Y] <= ALU_Q[1];
@@ -929,7 +928,7 @@ module T80 (
 	// plus one - and folding MEMPTR into it would put every one of those
 	// paths at risk for a register nothing else reads. The rules below are
 	// boo_boo's (memptr_eng.txt), with the block IO repeat from the 2018
-	// research that ZX_Bulbulator ported as B0154. tb_memptr.v checks each
+	// research. tb_memptr.v checks each
 	// of them against the register itself.
 	//
 	// Every update takes its operand from what the address logic in the
@@ -1434,7 +1433,6 @@ module T80 (
 	// T-states - M1 of 5, then the two 3-T pushes. With NMICycle in here
 	// it took 13, even after the pushes were brought down to three.
 	// IM 1 (13) and IM 2 (19) need these two and keep them.
-	// Ported from ZX_Bulbulator B0128.
 	assign Auto_Wait = (IntCycle == 1'b1 && MCycle == 3'b001) ? 1'b1 : 1'b0;
 
 endmodule
