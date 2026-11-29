@@ -165,6 +165,7 @@ module T80 (
 
 	// Help Registers
 	reg     [15:0]  TmpAddr;        // Temporary address register
+	reg     [15:0]  WZ;             // MEMPTR, see the block that drives it
 	reg     [7:0]   IR;             // Instruction register
 	// Q, for the XF and YF flags of SCF and CCF.
 	//
@@ -391,7 +392,7 @@ module T80 (
 		.ALU_Op(ALU_Op_r),
 		.IR(IR[5:0]),
 		.ISet(ISet),
-		.WZ(TmpAddr),
+		.WZ(WZ),
 		.XY_State(XY_State),
 		.BusA(BusA),
 		.BusB(BusB),
@@ -690,6 +691,7 @@ module T80 (
 							// Carry is left alone.
 							2'b00: begin
 								ACC <= I;
+								q_now <= 1'b1;
 								F[Flag_P] <= IntE_FF2;
 								F[Flag_S] <= I[7];
 								F[Flag_Z] <= (I == 8'h00);
@@ -700,6 +702,7 @@ module T80 (
 							end
 							2'b01: begin
 								ACC <= R;
+								q_now <= 1'b1;
 								F[Flag_P] <= IntE_FF2;
 								F[Flag_S] <= R[7];
 								F[Flag_Z] <= (R == 8'h00);
@@ -722,7 +725,15 @@ module T80 (
 					// Flags computed here, and that is what sets Q. A
 					// load of F - POP AF, EX AF,AF' - deliberately does
 					// not, which is the whole point of the distinction.
-					q_now <= 1'b1;
+					//
+					// Except SET and RES. They reach this commit because
+					// Save_ALU carries their result to the register, but
+					// the ALU never assigns F_Out for them - they compute
+					// no flags, so the SCF after one must see Q clear.
+					// z80ccf fails exactly its SET and RES tests otherwise
+					// (ported from ZX_Bulbulator B0152).
+					if (ALU_Op_r != 4'b1010 && ALU_Op_r != 4'b1011)
+						q_now <= 1'b1;
 					if (Mode == 3) begin
 						F[6] <= F_Out[6];
 						F[5] <= F_Out[5];
@@ -736,6 +747,7 @@ module T80 (
 					end
 				end
 				if (T_Res == 1'b1 && I_INRC == 1'b1) begin
+					q_now <= 1'b1;
 					F[Flag_H] <= 1'b0;
 					F[Flag_N] <= 1'b0;
 					if (DI_Reg[7:0] == 8'b00000000)
@@ -774,6 +786,13 @@ module T80 (
 				end
 
 				if (TState == 3'd1 && I_BT == 1'b1) begin
+					// LDI, LDD and their repeats compute P/V, H, N and the
+					// 5 and 3 here and nowhere else - they never pass the
+					// ALU commit, so Q was never set (z80ccf 081..084).
+					// Here and not in the ungated I_BT line below: that one
+					// fires again in the next instruction's M1, after the
+					// fetch has already cleared q_now (Bulbulator B0152).
+					q_now <= 1'b1;
 					F[Flag_X] <= ALU_Q[3];
 					F[Flag_Y] <= ALU_Q[1];
 					F[Flag_H] <= 1'b0;
@@ -788,6 +807,9 @@ module T80 (
 				// where a Z80 gives $3E - every documented flag already right,
 				// both undocumented ones wrong.
 				if (TState == 3'd1 && I_BC == 1'b1) begin
+					// CPI and friends set Q through the ALU commit as well;
+					// said here so that does not depend on that path.
+					q_now <= 1'b1;
 					F[Flag_X] <= CP_Undoc[3];
 					F[Flag_Y] <= CP_Undoc[1];
 				end
@@ -827,6 +849,7 @@ module T80 (
 				// them - the card would not initialise.
 				if ((TState == 3'd2 && I_BTR == 1'b1 && IR[0] == 1'b1) ||
 				    (TState == 3'd1 && I_BTR == 1'b1 && IR[0] == 1'b0)) begin
+					q_now <= 1'b1;
 					F[Flag_N] <= DI_Reg[7];
 					F[Flag_C] <= BIO_ioq[8];
 					F[Flag_H] <= BIO_ioq[8];
@@ -885,6 +908,157 @@ module T80 (
 
 			end
 
+		end
+	end
+
+	//---------------------------------------------------------------------------
+	//
+	// MEMPTR (WZ)
+	//
+	// The Z80's internal address register. Software sees it in one place
+	// only: BIT n,(HL) takes the undocumented 5 and 3 from its bits 13 and
+	// 11, and z80memptr checks every instruction through that.
+	//
+	// This core had no such register - the ALU was handed TmpAddr, the
+	// microcode's scratch address, which matches MEMPTR only where the two
+	// happen to coincide: JP, CALL, RST and (IX+d). Everywhere else BIT
+	// n,(HL) read whatever the last address calculation left behind.
+	//
+	// It is kept apart from TmpAddr on purpose. TmpAddr carries addresses
+	// between machine cycles - LD HL,(nn) reads its second byte from it
+	// plus one - and folding MEMPTR into it would put every one of those
+	// paths at risk for a register nothing else reads. The rules below are
+	// boo_boo's (memptr_eng.txt), with the block IO repeat from the 2018
+	// research that ZX_Bulbulator ported as B0154. tb_memptr.v checks each
+	// of them against the register itself.
+	//
+	// Every update takes its operand from what the address logic in the
+	// main block uses at the same moment - RegBusC, DI_Reg, TmpAddr, PC -
+	// so the value is right by the same argument that makes the bus
+	// address right.
+	//
+	//---------------------------------------------------------------------------
+	always @(posedge CLK_n or negedge RESET_n) begin
+		if (RESET_n == 1'b0) begin
+			WZ <= 16'b0;
+		end else if (ClkEn == 1'b1) begin
+
+			// The high byte of a 16-bit operand arriving: CALL [cc],nn and
+			// the 16-bit loads, which put nn+1 over it one cycle later.
+			if (TState == 3'd3 && LDW == 1'b1)
+				WZ <= {DI_Reg, TmpAddr[7:0]};
+
+			if (T_Res == 1'b1 && !(MCycle == 3'b001 && TState[2] == 1'b0)) begin
+				// The same precedence as the address selection it shadows.
+				if (Jump == 1'b1) begin
+					// JP nn, JP cc taken, RET, RETI, RETN, IM 2
+					WZ <= {DI_Reg, TmpAddr[7:0]};
+				end else if (JumpXY == 1'b1) begin
+					// JP (HL) leaves it alone
+				end else if (Call == 1'b1 || RstP == 1'b1) begin
+					// CALL, RST, and IM 0/1, which run as RST
+					WZ <= TmpAddr;
+				end else if (MCycle == MCycles && NMICycle == 1'b1) begin
+					WZ <= 16'h0066;
+				end else if (MCycle == 3'b011 && IntCycle == 1'b1 && IStatus == 2'b10) begin
+					// IM 2 reading its vector: the jump that follows sets it
+				end else begin
+					case (Set_Addr_To)
+						aXY: begin
+							// RLD, RRD: HL+1
+							if (XY_State == 2'b00 && ISet == 2'b10 &&
+							    IR[7:4] == 4'b0110 && IR[2:0] == 3'b111)
+								WZ <= RegBusC + 16'd1;
+						end
+						aIOA: begin
+							// IN A,(n): A:n + 1, carrying into A.
+							// OUT (n),A: A:(n+1), the low byte alone.
+							if (IR[3] == 1'b1)
+								WZ <= {ACC, DI_Reg} + 16'd1;
+							else
+								WZ <= {ACC, DI_Reg + 8'd1};
+						end
+						aBC, aDE: begin
+							if (ISet == 2'b00) begin
+								// LD A,(BC/DE): rp+1. LD (BC/DE),A: A:(rp+1).
+								if (IR == 8'h0A || IR == 8'h1A)
+									WZ <= RegBusC + 16'd1;
+								if (IR == 8'h02 || IR == 8'h12)
+									WZ <= {ACC, RegBusC[7:0] + 8'd1};
+							end else if (ISet == 2'b10) begin
+								// IN r,(C), OUT (C),r: BC+1
+								if (IR[7:6] == 2'b01 && IR[2:1] == 2'b00)
+									WZ <= RegBusC + 16'd1;
+								// INI/IND/OUTI/OUTD and repeats: the port
+								// address +-1. The IN forms address BC
+								// before B is decremented, the OUT forms
+								// after it, which is the rule as stated.
+								if (IR[7:5] == 3'b101 && IR[2:1] == 2'b01)
+									WZ <= (IR[3] == 1'b1) ? RegBusC - 16'd1 : RegBusC + 16'd1;
+							end
+						end
+						aZI: begin
+							if (Inc_WZ == 1'b1) begin
+								// LD rp,(nn) and LD (nn),rp: nn+1
+								WZ <= TmpAddr + 16'd1;
+							end else if (ISet == 2'b00) begin
+								// LD A,(nn): nn+1. LD (nn),A: A:(nn+1).
+								if (IR == 8'h3A)
+									WZ <= {DI_Reg, TmpAddr[7:0]} + 16'd1;
+								if (IR == 8'h32)
+									WZ <= {ACC, TmpAddr[7:0] + 8'd1};
+							end
+						end
+						default: ;
+					endcase
+				end
+
+				// JP cc,nn sets it to nn whether it jumps or not.
+				if (ISet == 2'b00 && MCycle == 3'b011 &&
+				    IR[7:6] == 2'b11 && IR[2:0] == 3'b010)
+					WZ <= {DI_Reg, TmpAddr[7:0]};
+
+				// ADD HL,rp, ADC HL,rp, SBC HL,rp, ADD IX/IY,rp: the
+				// destination before the add, plus one. ID16 is RegBusA + 1
+				// here, RegBusA being HL (or IX/IY) on this cycle.
+				if (MCycle == 3'b010 &&
+				    ((ISet == 2'b00 && IR[7:6] == 2'b00 && IR[3:0] == 4'b1001) ||
+				     (ISet == 2'b10 && IR[7:6] == 2'b01 && IR[2:0] == 3'b010)))
+					WZ <= ID16;
+
+				// EX (SP),HL/IX/IY: the value that ends up in HL, read in
+				// two halves.
+				if (ISet == 2'b00 && IR == 8'hE3) begin
+					if (MCycle == 3'b010)
+						WZ[7:0] <= DI_Reg;
+					if (MCycle == 3'b100)
+						WZ[15:8] <= DI_Reg;
+				end
+			end
+
+			if (TState == 3'd2 && WAIT_n == 1'b1 && MCycle != 3'b001) begin
+				// JR and DJNZ, taken: the destination
+				if (JumpE == 1'b1)
+					WZ <= PC + {{8{DI_Reg[7]}}, DI_Reg};
+				// INxR/OTxR going round again: the instruction's address
+				// plus one. PC is still that plus two here, before the
+				// main block takes the two off.
+				if (BTR_r == 1'b1 && IR[1] == 1'b1)
+					WZ <= PC - 16'd1;
+			end
+
+			// (IX/IY+d): the effective address
+			if (TState == 3'd3 && MCycle == 3'b110)
+				WZ <= RegBusC + {{8{DI_Reg[7]}}, DI_Reg};
+
+			// CPI +1, CPD -1, once, as the compare finishes ...
+			if (MCycle == 3'b011 && TState == 3'd1 && I_BC == 1'b1)
+				WZ <= (IR[3] == 1'b1) ? WZ - 16'd1 : WZ + 16'd1;
+			// ... unless LDxR or CPxR goes round again: then the
+			// instruction's address plus one. PC is that plus two.
+			if (MCycle == 3'b011 && TState == 3'd4 && No_BTR == 1'b0 &&
+			    (I_BT == 1'b1 || I_BC == 1'b1))
+				WZ <= PC - 16'd1;
 		end
 	end
 
@@ -1254,6 +1428,13 @@ module T80 (
 		end
 	end
 
-	assign Auto_Wait = ((IntCycle == 1'b1 || NMICycle == 1'b1) && MCycle == 3'b001) ? 1'b1 : 1'b0;
+	// The two automatic wait states belong to a MASKABLE interrupt only:
+	// they give the daisy chain time to settle and the device time to put
+	// its vector on the bus. An NMI has neither, so a Z80 accepts it in 11
+	// T-states - M1 of 5, then the two 3-T pushes. With NMICycle in here
+	// it took 13, even after the pushes were brought down to three.
+	// IM 1 (13) and IM 2 (19) need these two and keep them.
+	// Ported from ZX_Bulbulator B0128.
+	assign Auto_Wait = (IntCycle == 1'b1 && MCycle == 3'b001) ? 1'b1 : 1'b0;
 
 endmodule
