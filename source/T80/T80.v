@@ -219,18 +219,17 @@ module T80 (
 	wire    [7:0]   F_Out;
 	wire   [15:0]   RegBC;
 	wire   [15:0]   RegHL;
-	// Block IO flags, taken from the T80 in Alex-Electron's zx fork,
-	// which has them right. The rule is the one FUSE uses - N from the
-	// byte, H and carry from k overflowing, P/V from the parity of the
-	// bottom three bits of k against B - but three details are theirs
-	// and each is one I had wrong:
+	// Block IO flags. The rule is the one FUSE uses - N from the byte,
+	// H and carry from k overflowing, P/V from the parity of the bottom
+	// three bits of k against B - and three details of it were wrong
+	// here at first:
 	//
-	//   the moment: T2 for the OUT forms, T1 for the IN ones. Mine had
+	//   the moment: T2 for the OUT forms, T1 for the IN ones. There was
 	//   no T-state condition at all, because T1 alone did not fire -
-	//   which now reads as having found the IN answer and lost the OUT.
+	//   which reads as having found the IN answer and lost the OUT.
 	//
-	//   the byte: DI_Reg. I moved to DO because DI_Reg read stale where
-	//   I was sampling; on their T-state it is the right one.
+	//   the byte: DI_Reg. It had been moved to DO because DI_Reg read
+	//   stale where it was sampled; on the right T-state it is correct.
 	//
 	//   the operand: ID16, the increment-decrement output, so C+-1 or L
 	//   comes from the path that computed it rather than being rebuilt
