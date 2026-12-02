@@ -1,0 +1,713 @@
+// zx3d - a 3D accelerator for the ZX Spectrum's edge connector
+//
+// Copyright (c) 2026 Sergey Potapov (potapov.sergey.77@gmail.com)
+//
+// It takes vertices in object space and a 3x3 matrix, rotates, projects
+// and draws lines or dithered triangles into a 256x128 one-bit frame
+// buffer of its own. The finished picture gets to the screen one of two
+// ways: the CPU reads it back through a port with INI, 16 T-states a byte,
+// or the board takes the bus and writes it there itself, three a byte.
+//
+// The bus side is nothing but edge connector signals, and they are
+// treated as asynchronous to clk, so the same file goes into the machine
+// for the experiment and into a separate chip on a card later. A bus
+// strobe has to last at least four clocks here; at 3.5MHz and clk = 28MHz
+// an IO cycle holds it for about twenty.
+//
+// Ports (low address byte only, so INI/OUTI can use B as a counter):
+//
+//   $6F  write: command, see below        read: status, bit 7 = busy
+//                                                       bit 0 = the last
+//                                                       vertex was rejected
+//   $67  write: the command's parameters  read: the command's data
+//
+// Commands:
+//
+//   $00 IDENT    read "Z3D", version
+//   $01 MATRIX   write 9 elements, row by row, signed, 64 = 1.0,
+//                then the distance to the object, unsigned
+//   $02 SHADE    write 0 (black) .. 16 (white), for triangles
+//   $03 CLEAR    blank the frame buffer and zero the cycle counter
+//   $04 READ     write first and last byte column (0-31), then read the
+//                picture: left to right, top to bottom
+//   $05 RESULT   read the last vertex: screen x, screen y, depth (low bytes)
+//   $06 CYCLES   read the clocks spent busy since CLEAR, 24 bits, low first
+//   $07 BLIT     copy part of the picture to the screen by DMA. Write first
+//                and last byte column, first and last line of the picture,
+//                the screen line to start at, and last the screen: $40, or
+//                $C0 for a 128K bank paged there; bit 0 set waits for the
+//                next interrupt first, so that the copy keeps ahead of the
+//                beam. The last byte starts it.
+//   $08 POINTS   write x,y,z per vertex - transform only
+//   $09 LINES    two vertices per line
+//   $0A TRIS     three vertices per triangle, clockwise on screen = front,
+//                back faces are dropped
+//   $0B TRIS2    the same, both faces drawn
+//
+// The command stays in force: after $0A every nine bytes are another
+// triangle. The host waits for busy to clear before sending a primitive
+// and before any command; nothing here queues.
+//
+// The bus as a master. A byte is a Z80 write cycle of three T-states,
+// stepped by the connector's CLK and by nothing else. That is what makes
+// the ULA's contention work: it stops that clock when it sees a contended
+// address with MREQ still high, and the cycle here waits with it, exactly
+// as the CPU's would. Outputs follow a CLK edge by two to three clocks.
+//
+// The board lets go of the bus for as long as INT is low. The pulse is 32
+// T-states and a copy is thousands, so a board that sat through it would
+// cost the program a frame interrupt each time.
+//
+// Arithmetic, all of it exact and reproducible in software:
+//
+//   r  = (m0*x + m1*y + m2*z) >> 6          rounding down
+//   zc = rz + distance
+//   sx = 128 + sign(rx) * ((|rx| * 128) / zc)     truncating
+//   sy =  64 + sign(ry) * ((|ry| * 128) / zc)     y points down
+//
+// A vertex with zc <= 0, or further than 255 pixels from the centre, is
+// rejected and takes its whole primitive with it. Anything else is
+// clipped per pixel against the window.
+
+module zx3d (
+	input             clk,
+	input             reset_n,
+
+	// The edge connector
+	input      [7:0]  a,
+	input      [7:0]  d_in,
+	output     [7:0]  d_out,
+	output            d_oe,     // drive the bus; doubles as "this is ours"
+	input             iorq_n,
+	input             m1_n,
+	input             rd_n,
+	input             wr_n,
+
+	// The rest of it, for BLIT
+	input             zclk,     // CLK, the CPU's, stopped by the ULA
+	input             int_n,
+	input             busak_n,
+	output            busrq_n,  // open drain on a card
+	output            own,      // ours to drive: ma, d_out, mreq and wr
+	output     [15:0] ma,
+	output            mmreq_n,
+	output            mwr_n
+);
+
+	localparam VERSION = 8'h02;
+
+	localparam C_IDENT  = 4'h0, C_MATRIX = 4'h1, C_SHADE  = 4'h2,
+	           C_CLEAR  = 4'h3, C_READ   = 4'h4, C_RESULT = 4'h5,
+	           C_CYCLES = 4'h6, C_BLIT = 4'h7;
+	// commands 8-11 carry vertices; the low two bits are the primitive
+	localparam P_POINT = 2'd0, P_LINE = 2'd1, P_TRI = 2'd2;
+
+	localparam S_IDLE = 4'd0, S_CLEAR = 4'd1, S_MAC   = 4'd2, S_DIVI = 4'd3,
+	           S_DIV  = 4'd4, S_DIVE  = 4'd5, S_VERT  = 4'd6, S_LSET = 4'd7,
+	           S_LINE = 4'd8, S_BBOX  = 4'd9, S_AREA  = 4'd10, S_EDGE = 4'd11,
+	           S_TRI  = 4'd12, S_SWAP = 4'd13, S_CLIP = 4'd14,
+	           S_BLIT = 4'd15;
+
+	//-------------
+	// Bus
+	//-------------
+	wire sel = ~iorq_n & m1_n & (a[7:4] == 4'h6) & (a[2:0] == 3'h7);
+	assign d_oe = (sel & ~rd_n) | own;
+
+	// Bit 1 is the settled strobe and bit 2 its past. A write is taken two
+	// clocks into the strobe, with data and address long stable; a read
+	// moves on only after the strobe is gone, so the byte holds for the
+	// whole cycle.
+	reg [2:0] wr_s = 3'd0, rd_s = 3'd0;
+	always @(posedge clk) begin
+		wr_s <= {wr_s[1:0], sel & ~wr_n};
+		rd_s <= {rd_s[1:0], sel & ~rd_n & ~a[3]};
+	end
+	wire wr_now  = wr_s[1] & ~wr_s[2];
+	wire wr_cmd  = wr_now &  a[3];
+	wire wr_data = wr_now & ~a[3];
+	wire rd_done = ~rd_s[1] & rd_s[2];
+
+	reg  [3:0]  state = S_IDLE;
+	reg  [3:0]  cmd   = C_IDENT;
+	reg  [3:0]  idx   = 4'd0;      // parameter or data byte number
+	reg  [4:0]  shade = 5'd16;
+	reg         bad   = 1'b0;      // the last vertex was rejected
+	reg  [23:0] cycles = 24'd0;
+
+	wire busy = (state != S_IDLE);
+
+	//-------------
+	// Transform
+	//-------------
+	// The matrix and the vertex sit in rings that turn one step per
+	// multiply, so there is no nine-way multiplexer in front of the
+	// multiplier and both are back where they started afterwards.
+	reg  [71:0] m;                 // m[71:64] is the next element
+	reg  [23:0] v;                 // v[23:16] is the next coordinate
+	reg  [7:0]  zdist;
+	reg  [3:0]  n;                 // step within the state
+	reg signed [17:0] acc;
+	reg signed [11:0] rx, ry, zc;
+
+	// The only multiplier in the design
+	reg  signed [10:0] mul_a, mul_b;
+	wire signed [21:0] prod = mul_a * mul_b;
+
+	wire signed [17:0] mac  = acc + prod[17:0];
+
+	// Restoring divider, one bit a clock: 18 bits by 12
+	reg         axis;              // 0 = x, 1 = y
+	reg         neg;
+	reg  [17:0] num;
+	reg  [11:0] rem;
+	reg  [4:0]  dcnt;
+	wire signed [11:0] r_sel = axis ? ry : rx;
+	wire [11:0] r_mag = r_sel[11] ? -r_sel : r_sel;
+	wire [12:0] rem_sh  = {rem, num[17]};
+	wire [12:0] rem_sub = rem_sh - {1'b0, zc};
+	wire        div_bit = ~rem_sub[12];
+
+	// num is the quotient once the division is over
+	wire [9:0]  off    = neg ? -{2'b00, num[7:0]} : {2'b00, num[7:0]};
+	wire        q_over = |num[17:8];
+
+	//-------------
+	// Vertices of the primitive being assembled, oldest in x0,y0
+	//-------------
+	reg signed [9:0] x0, y0, x1, y1, x2, y2;
+	reg  [1:0]  nvert = 2'd0;      // vertices held towards the primitive
+	reg         bad_prim;          // one of them was rejected
+
+	//-------------
+	// Pixel position, shared by lines and triangles
+	//-------------
+	reg signed [9:0] px, py;
+	reg  [7:0]  xmin, xmax;
+	reg  [6:0]  ymax;
+	reg signed [9:0] bx0, bx1, by0, by1;    // unclipped bounding box
+	wire        in_win = ~px[9] & ~px[8] & ~py[9] & ~py[8] & ~py[7];
+
+	// Edge functions: three of them, loaded as a shift register.
+	//   E(x,y) = dx*(y - y0) - dy*(x - x0),  inside is E >= 0 for all
+	// Stepping right subtracts dy, stepping down adds dx.
+	reg signed [19:0] er0, er1, er2;        // at the start of this row
+	reg signed [19:0] ec0, ec1, ec2;        // at this pixel
+	reg signed [10:0] dx0, dx1, dx2, dy0, dy1, dy2;
+	reg         seen;                       // been inside on this row
+	wire in_tri  = ~ec0[19] & ~ec1[19] & ~ec2[19];
+	wire row_end = (px[7:0] == xmax) | (seen & ~in_tri);
+	wire signed [19:0] en0 = row_end ? er0 + dx0 : ec0 - dy0;
+	wire signed [19:0] en1 = row_end ? er1 + dx1 : ec1 - dy1;
+	wire signed [19:0] en2 = row_end ? er2 + dx2 : ec2 - dy2;
+
+	wire signed [10:0] edx = x1 - x0;
+	wire signed [10:0] edy = y1 - y0;
+	reg signed [19:0] eacc;
+
+	// Where the edge function is evaluated: the third vertex for the
+	// area, the corner of the box for the raster
+	wire signed [9:0] qx = (state == S_AREA) ? x2 : {2'b00, xmin};
+	wire signed [9:0] qy = (state == S_AREA) ? y2 : py;
+
+	always @* begin
+		case (state)
+		S_AREA, S_EDGE:
+			if (n[0] == 1'b0) begin
+				mul_a = edx;
+				mul_b = qy - y0;
+			end else begin
+				mul_a = edy;
+				mul_b = qx - x0;
+			end
+		default: begin
+			mul_a = {{3{m[71]}}, m[71:64]};
+			mul_b = {{3{v[23]}}, v[23:16]};
+		end
+		endcase
+	end
+	wire signed [19:0] efn = eacc - prod[19:0];
+
+	// Bresenham
+	reg  [8:0]  maj, mnr, left;
+	reg signed [9:0] err;
+	reg         steep;
+	wire [9:0]  adx = edx[10] ? -edx[9:0] : edx[9:0];
+	wire [9:0]  ady = edy[10] ? -edy[9:0] : edy[9:0];
+	wire signed [9:0] err_n = err - $signed({1'b0, mnr});
+	wire        xneg = edx[10], yneg = edy[10];
+
+	//-------------
+	// Frame buffer: one bit a clock going in, a byte at a time coming out
+	//-------------
+	reg  [11:0] fb_a;
+	reg  [4:0]  col0, col1;
+	wire [7:0]  fb_q;
+
+	// The next byte of the window, for READ and BLIT alike
+	wire        col_end = (fb_a[4:0] == col1);
+	wire [11:0] fb_next = col_end ? {fb_a[11:5] + 1'b1, col0}
+	                              : {fb_a[11:5], fb_a[4:0] + 1'b1};
+
+	//-------------
+	// Bus master
+	//-------------
+	localparam B_OFF = 3'd0, B_INT = 3'd1, B_WAIT = 3'd2, B_REQ = 3'd3,
+	           B_T1  = 3'd4, B_T2  = 3'd5, B_T3   = 3'd6;
+	reg  [2:0]  bst = B_OFF;
+	reg  [6:0]  yend;               // last line of the picture to copy
+	reg  [7:0]  sy;                 // line on the screen
+	reg  [2:0]  page;               // A15-A13 of the screen
+	reg         strobe = 1'b0;      // MREQ and WR
+	reg  [2:0]  ck = 3'd0;
+	reg  [1:0]  in_s = 2'b11, ak_s = 2'b11;
+	always @(posedge clk) begin
+		ck   <= {ck[1:0], zclk};
+		in_s <= {in_s[0], int_n};
+		ak_s <= {ak_s[0], busak_n};
+	end
+	wire ck_up = ck[1] & ~ck[2];
+	wire ck_dn = ~ck[1] & ck[2];
+	wire b_last = col_end & (fb_a[11:5] == yend);
+	wire b_step = (bst == B_T3) & ck_up;    // a byte is done
+
+	assign own     = (bst == B_T1) | (bst == B_T2) | (bst == B_T3);
+	assign busrq_n = ~(own | (bst == B_REQ));
+	assign ma      = {page, sy[7:6], sy[2:0], sy[5:3], fb_a[4:0]};
+	assign mmreq_n = ~strobe;
+	assign mwr_n   = ~strobe;
+
+	always @(posedge clk or negedge reset_n) begin
+		if (reset_n == 1'b0) begin
+			bst    <= B_OFF;
+			strobe <= 1'b0;
+		end else
+			case (bst)
+			B_OFF:
+				if (state == S_IDLE && wr_data && cmd == C_BLIT && idx == 4'd5)
+					bst <= d_in[0] ? B_INT : B_WAIT;
+			B_INT:
+				if (~in_s[1]) bst <= B_WAIT;
+			// Off the bus until the interrupt is over and the CPU has it
+			// back
+			B_WAIT:
+				if (in_s[1] & ak_s[1]) bst <= B_REQ;
+			B_REQ:
+				if (~ak_s[1] & ck_up) bst <= B_T1;
+			B_T1:
+				if (ck_up) begin
+					strobe <= 1'b1;
+					bst    <= B_T2;
+				end
+			B_T2:
+				if (ck_up) bst <= B_T3;
+			// The strobes go half a T-state before the address does
+			B_T3: begin
+				if (ck_dn) strobe <= 1'b0;
+				if (ck_up) bst <= b_last ? B_OFF : in_s[1] ? B_T1 : B_WAIT;
+			end
+			default:
+				bst <= B_OFF;
+			endcase
+	end
+
+	// 4x4 ordered dither
+	reg  [3:0]  bayer;
+	always @*
+		case ({py[1:0], px[1:0]})
+		4'h0: bayer = 4'd0;   4'h1: bayer = 4'd8;
+		4'h2: bayer = 4'd2;   4'h3: bayer = 4'd10;
+		4'h4: bayer = 4'd12;  4'h5: bayer = 4'd4;
+		4'h6: bayer = 4'd14;  4'h7: bayer = 4'd6;
+		4'h8: bayer = 4'd3;   4'h9: bayer = 4'd11;
+		4'ha: bayer = 4'd1;   4'hb: bayer = 4'd9;
+		4'hc: bayer = 4'd15;  4'hd: bayer = 4'd7;
+		4'he: bayer = 4'd13;  4'hf: bayer = 4'd5;
+		endcase
+
+	wire fb_we = (state == S_LINE) ? in_win : (state == S_TRI) & in_tri;
+	wire fb_d  = (state == S_LINE) | (shade > {1'b0, bayer});
+
+	zx3d_fb fb (
+		.clk(clk),
+		.we_a(fb_we),
+		// bit 7 of a screen byte is its leftmost pixel
+		.addr_a({py[6:0], px[7:3], ~px[2:0]}),
+		.d_a(fb_d),
+		.we_b(state == S_CLEAR),
+		.addr_b(fb_a),
+		.d_b(8'h00),
+		.q_b(fb_q)
+	);
+
+	//-------------
+	// Reads
+	//-------------
+	reg [7:0] rdata;
+	always @*
+		case (cmd)
+		C_READ:
+			rdata = fb_q;
+		C_RESULT:
+			case (idx[1:0])
+			2'd0:    rdata = x2[7:0];
+			2'd1:    rdata = y2[7:0];
+			default: rdata = zc[7:0];
+			endcase
+		C_CYCLES:
+			case (idx[1:0])
+			2'd0:    rdata = cycles[7:0];
+			2'd1:    rdata = cycles[15:8];
+			default: rdata = cycles[23:16];
+			endcase
+		default:
+			case (idx[1:0])
+			2'd0:    rdata = "Z";
+			2'd1:    rdata = "3";
+			2'd2:    rdata = "D";
+			default: rdata = VERSION;
+			endcase
+		endcase
+	assign d_out = own ? fb_q : a[3] ? {busy, 6'b000000, bad} : rdata;
+
+	//-------------
+	// The machine
+	//-------------
+	always @(posedge clk or negedge reset_n) begin
+		if (reset_n == 1'b0) begin
+			state  <= S_IDLE;
+			cmd    <= C_IDENT;
+			idx    <= 4'd0;
+			nvert  <= 2'd0;
+			bad    <= 1'b0;
+			bad_prim <= 1'b0;
+			shade  <= 5'd16;
+			cycles <= 24'd0;
+		end else begin
+			if (busy)
+				cycles <= cycles + 1'b1;
+
+			case (state)
+			S_IDLE: begin
+				if (wr_cmd) begin
+					cmd   <= d_in[3:0];
+					idx   <= 4'd0;
+					nvert <= 2'd0;
+					bad_prim <= 1'b0;
+					if (d_in[3:0] == C_CLEAR) begin
+						fb_a   <= 12'd0;
+						cycles <= 24'd0;
+						state  <= S_CLEAR;
+					end
+				end
+
+				if (wr_data) begin
+					idx <= idx + 1'b1;
+					case (cmd)
+					C_MATRIX:
+						if (idx[3] & idx[0]) begin
+							zdist <= d_in;
+							idx  <= 4'd0;
+						end else
+							m <= {m[63:0], d_in};
+					C_SHADE:
+						shade <= d_in[4:0];
+					C_READ: begin
+						if (idx[0] == 1'b0) begin
+							col0 <= d_in[4:0];
+							fb_a <= {7'd0, d_in[4:0]};
+						end else
+							col1 <= d_in[4:0];
+					end
+					C_BLIT:
+						case (idx[2:0])
+						3'd0: begin
+							col0 <= d_in[4:0];
+							fb_a[4:0] <= d_in[4:0];
+						end
+						3'd1: col1 <= d_in[4:0];
+						3'd2: fb_a[11:5] <= d_in[6:0];
+						3'd3: yend <= d_in[6:0];
+						3'd4: sy   <= d_in;
+						default: begin
+							page  <= d_in[7:5];
+							idx   <= 4'd0;
+							state <= S_BLIT;
+						end
+						endcase
+					default:
+						if (cmd[3]) begin
+							v <= {v[15:0], d_in};
+							if (idx[1]) begin
+								idx   <= 4'd0;
+								n     <= 4'd0;
+								acc   <= 18'd0;
+								state <= S_MAC;
+							end
+						end
+					endcase
+				end
+
+				if (rd_done) begin
+					if (cmd == C_READ)
+						fb_a <= fb_next;
+					else
+						idx <= idx + 1'b1;
+				end
+			end
+
+			S_CLEAR: begin
+				fb_a <= fb_a + 1'b1;
+				if (&fb_a)
+					state <= S_IDLE;
+			end
+
+			// The bus master above does the work and this counts for it
+			S_BLIT:
+				if (b_step) begin
+					fb_a <= fb_next;
+					if (col_end) sy <= sy + 1'b1;
+					if (b_last)  state <= S_IDLE;
+				end
+
+			// Nine multiplies. The vertex ring turns three times over and
+			// the matrix ring once.
+			S_MAC: begin
+				m   <= {m[63:0], m[71:64]};
+				v   <= {v[15:0], v[23:16]};
+				n   <= n + 1'b1;
+				acc <= mac;
+				if (n == 4'd2 || n == 4'd5 || n == 4'd8)
+					acc <= 18'd0;
+				if (n == 4'd2) rx <= mac[17:6];
+				if (n == 4'd5) ry <= mac[17:6];
+				if (n == 4'd8) begin
+					zc    <= $signed(mac[17:6]) + $signed({4'b0000, zdist});
+					axis  <= 1'b0;
+					bad   <= 1'b0;
+					state <= S_DIVI;
+				end
+			end
+
+			S_DIVI: begin
+				neg  <= r_sel[11];
+				num  <= {r_mag[10:0], 7'd0};
+				rem  <= 12'd0;
+				dcnt <= 5'd17;
+				state <= S_DIV;
+			end
+
+			S_DIV: begin
+				rem  <= div_bit ? rem_sub[11:0] : rem_sh[11:0];
+				num  <= {num[16:0], div_bit};
+				dcnt <= dcnt - 1'b1;
+				if (dcnt == 5'd0)
+					state <= S_DIVE;
+			end
+
+			S_DIVE: begin
+				if (q_over | zc[11] | (zc == 12'd0)) begin
+					bad      <= 1'b1;
+					bad_prim <= 1'b1;
+				end
+				if (axis == 1'b0) begin
+					x0 <= x1;  x1 <= x2;
+					x2 <= 10'd128 + off;
+					axis  <= 1'b1;
+					state <= S_DIVI;
+				end else begin
+					y0 <= y1;  y1 <= y2;
+					y2 <= 10'd64 + off;
+					state <= S_VERT;
+				end
+			end
+
+			// Is the primitive complete?
+			S_VERT: begin
+				n       <= 4'd0;
+				state   <= S_IDLE;
+				nvert   <= nvert + 1'b1;
+				if (cmd[1:0] == P_POINT) begin
+					nvert    <= 2'd0;
+					bad_prim <= 1'b0;
+				end else if (cmd[1:0] == P_LINE && nvert == 2'd1) begin
+					nvert    <= 2'd0;
+					bad_prim <= 1'b0;
+					// the setup reads the line from x0,x1
+					x0 <= x1;  x1 <= x2;
+					y0 <= y1;  y1 <= y2;
+					if (~bad_prim)
+						state <= S_LSET;
+				end else if (cmd[1] && nvert == 2'd2) begin
+					nvert    <= 2'd0;
+					bad_prim <= 1'b0;
+					if (~bad_prim)
+						state <= S_AREA;
+				end
+			end
+
+			S_LSET: begin
+				px    <= x0;
+				py    <= y0;
+				steep <= (ady > adx);
+				maj   <= (ady > adx) ? ady[8:0] : adx[8:0];
+				mnr   <= (ady > adx) ? adx[8:0] : ady[8:0];
+				left  <= (ady > adx) ? ady[8:0] : adx[8:0];
+				err   <= (ady > adx) ? {2'b00, ady[8:1]} : {2'b00, adx[8:1]};
+				state <= S_LINE;
+			end
+
+			S_LINE: begin
+				err <= err_n[9] ? err_n + $signed({1'b0, maj}) : err_n;
+				if (~steep | err_n[9])
+					px <= xneg ? px - 1'b1 : px + 1'b1;
+				if (steep | err_n[9])
+					py <= yneg ? py - 1'b1 : py + 1'b1;
+				left <= left - 1'b1;
+				if (left == 9'd0)
+					state <= S_IDLE;
+			end
+
+			// Twice the signed area: its sign is the winding
+			S_AREA: begin
+				n    <= n + 1'b1;
+				eacc <= prod[19:0];
+				if (n[0]) begin
+					n <= 4'd0;
+					if (efn == 20'd0 || (efn[19] && cmd[0] == 1'b0))
+						state <= S_IDLE;
+					else if (efn[19])
+						state <= S_SWAP;
+					else
+						state <= S_BBOX;
+				end
+			end
+
+			S_SWAP: begin
+				x1 <= x2;  x2 <= x1;
+				y1 <= y2;  y2 <= y1;
+				state <= S_BBOX;
+			end
+
+			// The vertices turn as well, one past the minimum and maximum
+			// at a time
+			S_BBOX: begin
+				n  <= n + 1'b1;
+				x0 <= x1;  x1 <= x2;  x2 <= x0;
+				y0 <= y1;  y1 <= y2;  y2 <= y0;
+				if (n == 4'd0 || x0 < bx0) bx0 <= x0;
+				if (n == 4'd0 || x0 > bx1) bx1 <= x0;
+				if (n == 4'd0 || y0 < by0) by0 <= y0;
+				if (n == 4'd0 || y0 > by1) by1 <= y0;
+				if (n == 4'd2) begin
+					n     <= 4'd0;
+					state <= S_CLIP;
+				end
+			end
+
+			S_CLIP: begin
+				xmin <= bx0[9] ? 8'd0 : bx0[7:0];
+				xmax <= bx1[8] ? 8'd255 : bx1[7:0];
+				py   <= by0[9] ? 10'd0 : by0;
+				ymax <= (by1[8] | by1[7]) ? 7'd127 : by1[6:0];
+				state <= S_EDGE;
+				// wholly off one side of the window
+				if (bx1[9] | by1[9] | (~bx0[9] & bx0[8]) |
+				    (~by0[9] & (by0[8] | by0[7])))
+					state <= S_IDLE;
+			end
+
+			// Two multiplies per edge; the edges shift in from the top and
+			// the vertices turn to bring up the next one
+			S_EDGE: begin
+				n    <= n + 1'b1;
+				eacc <= prod[19:0];
+				if (n[0]) begin
+					er0 <= er1;  er1 <= er2;  er2 <= efn;
+					ec0 <= ec1;  ec1 <= ec2;  ec2 <= efn;
+					dx0 <= dx1;  dx1 <= dx2;  dx2 <= edx;
+					dy0 <= dy1;  dy1 <= dy2;  dy2 <= edy;
+					x0 <= x1;  x1 <= x2;  x2 <= x0;
+					y0 <= y1;  y1 <= y2;  y2 <= y0;
+				end
+				if (n == 4'd5) begin
+					px    <= {2'b00, xmin};
+					seen  <= 1'b0;
+					state <= S_TRI;
+				end
+			end
+
+			S_TRI: begin
+				ec0 <= en0;  ec1 <= en1;  ec2 <= en2;
+				if (row_end) begin
+					er0 <= en0;  er1 <= en1;  er2 <= en2;
+					px   <= {2'b00, xmin};
+					py   <= py + 1'b1;
+					seen <= 1'b0;
+					if (py[6:0] == ymax)
+						state <= S_IDLE;
+				end else begin
+					px   <= px + 1'b1;
+					seen <= in_tri;
+				end
+			end
+
+			default:
+				state <= S_IDLE;
+			endcase
+		end
+	end
+endmodule
+
+// 32768 bits in four M9K: a 32768x1 write port against a 4096x8 one.
+// Mixed widths are not something Quartus 13.1 infers from Verilog-2001,
+// hence the megafunction.
+module zx3d_fb (
+	input         clk,
+	input         we_a,
+	input  [14:0] addr_a,
+	input         d_a,
+	input         we_b,
+	input  [11:0] addr_b,
+	input  [7:0]  d_b,
+	output [7:0]  q_b
+);
+	altsyncram ram (
+		.clock0(clk),
+		.wren_a(we_a),
+		.address_a(addr_a),
+		.data_a(d_a),
+		.wren_b(we_b),
+		.address_b(addr_b),
+		.data_b(d_b),
+		.q_b(q_b),
+		.q_a(),
+		.aclr0(1'b0), .aclr1(1'b0), .addressstall_a(1'b0),
+		.addressstall_b(1'b0), .byteena_a(1'b1), .byteena_b(1'b1),
+		.clock1(1'b1), .clocken0(1'b1), .clocken1(1'b1), .clocken2(1'b1),
+		.clocken3(1'b1), .eccstatus(), .rden_a(1'b1), .rden_b(1'b1)
+	);
+	defparam
+		ram.operation_mode = "BIDIR_DUAL_PORT",
+		ram.intended_device_family = "Cyclone IV E",
+		ram.lpm_type = "altsyncram",
+		ram.width_a = 1,
+		ram.widthad_a = 15,
+		ram.numwords_a = 32768,
+		ram.width_b = 8,
+		ram.widthad_b = 12,
+		ram.numwords_b = 4096,
+		ram.width_byteena_a = 1,
+		ram.width_byteena_b = 1,
+		ram.outdata_reg_a = "UNREGISTERED",
+		ram.outdata_reg_b = "UNREGISTERED",
+		ram.address_reg_b = "CLOCK0",
+		ram.indata_reg_b = "CLOCK0",
+		ram.wrcontrol_wraddress_reg_b = "CLOCK0",
+		ram.clock_enable_input_a = "BYPASS",
+		ram.clock_enable_input_b = "BYPASS",
+		ram.clock_enable_output_a = "BYPASS",
+		ram.clock_enable_output_b = "BYPASS",
+		ram.read_during_write_mode_mixed_ports = "DONT_CARE",
+		ram.power_up_uninitialized = "FALSE";
+endmodule

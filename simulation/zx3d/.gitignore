@@ -1,0 +1,10 @@
+work*/
+transcript
+*.hex
+*.vh
+*.txt
+*.bin
+*.sym
+*.pgm
+*.wlf
+modelsim.ini

@@ -128,6 +128,9 @@ module video (
 	input           MEM_CYC;
 	input           nRESET;
 
+	// 0 leaves the on-screen line out altogether.
+	parameter OSD = 1;
+
 	input           VGA;
 	input   [1:0]   MACHINE;
 	output          CONTENTION;
@@ -1008,7 +1011,7 @@ module video (
 
 	wire [5:0] osd_glyph = osd_text(osd_mc, osd_sp, osd_ex, osd_col);
 	wire [7:0] osd_bits  = osd_font({osd_glyph, osd_row});
-	wire       osd_on    = (osd_state != 2'd0) && osd_inx && osd_iny
+	wire       osd_on    = (OSD != 0) && (osd_state != 2'd0) && osd_inx && osd_iny
 	                       && osd_incol
 	                       && (blanking == 1'b0)
 	                       && osd_bits[3'd7 - osd_px];

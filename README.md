@@ -403,6 +403,7 @@ accesses`: путь, ради которого делался прогон, пр
 | [divmmc.v](divmmc.v), [spi.v](spi.v) | DivMMC и SPI-обмен с SD-картой |
 | [zcontroller.v](zcontroller.v) | Z-Controller: SD-карта через порты $57 и $77, без вмешательства в карту памяти |
 | [bdi.v](bdi.v) | контроллер VG93 для TR-DOS |
+| [zx3d.v](source/zx3d.v) | 3D-ускоритель, только в ветке `zx3d` — см. [ZX3D.md](ZX3D.md) |
 | [keyboard.v](keyboard.v), [ps2_intf.v](ps2_intf.v) | клавиатура PS/2 |
 | [ula_port.v](ula_port.v) | порт 0xFE |
 | [YM2149/](YM2149/) | звуковой сопроцессор |

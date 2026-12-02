@@ -11,7 +11,12 @@
 #
 #   ./build.sh          build, check timing, program
 #   ./build.sh --no-pgm build and check only
+#
+# On the zx3d branch every image is the accelerator's, and its files say so
+# in their names (see ZX3D.md).
 set -e
+
+variant=-zx3d
 
 export PATH=/c/altera/13.1/quartus/bin64:$PATH
 cd "$(dirname "$0")"
@@ -41,7 +46,7 @@ hash=$(git rev-parse --short=4 HEAD 2>/dev/null || echo 0000)
 # contents are something else entirely - the one thing the naming exists
 # to prevent.
 git diff --quiet HEAD 2>/dev/null || hash="$hash-dirty"
-name="release/$stamp-$hash"
+name="release/$stamp-$hash$variant"
 
 cp release/spectrum.sof "$name.sof"
 # EPCS16 is what this board carries - see the device line in the .cdf
