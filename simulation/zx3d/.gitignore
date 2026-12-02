@@ -8,3 +8,4 @@ transcript
 *.pgm
 *.wlf
 modelsim.ini
+*.png

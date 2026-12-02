@@ -2,6 +2,8 @@
 //
 // Copyright (c) 2026 Sergey Potapov (potapov.sergey.77@gmail.com)
 //
+// With +WALLS the scenes are walls.py's, and that is all.
+//
 // The bus runs on its own 3.5MHz clock, deliberately not a fraction of
 // the core's, because on a card it will not be one.
 //
@@ -146,11 +148,13 @@ module tb_core;
 	endtask
 
 	integer f, o, k, n;
+	reg walls;
 	reg [11:0] w;
 	initial begin
 		#1000 reset_n = 1'b1; #1000;
-		f = $fopen("prims.txt", "r");
-		o = $fopen("fb.txt", "w");
+		walls = $test$plusargs("WALLS");
+		f = $fopen(walls ? "walls.txt" : "prims.txt", "r");
+		o = $fopen(walls ? "fb_walls.txt" : "fb.txt", "w");
 		while ($fscanf(f, "%h", w) == 1)
 			case (w[9:8])
 			2'd0: io_wr(8'h67, w[7:0]);
@@ -158,6 +162,7 @@ module tb_core;
 			2'd2: begin
 				io_rd(8'h6F);
 				while (r[7] !== 1'b0) io_rd(8'h6F);
+				if (walls) $display("clocks %0d", dut.cycles);
 			end
 			2'd3: begin
 				io_wr(8'h6F, 8'h04); io_wr(8'h67, 8'd0); io_wr(8'h67, 8'd31);
@@ -169,6 +174,7 @@ module tb_core;
 			end
 			endcase
 		$fclose(o);
+		if (walls) $finish;
 		n = 0;
 		for (b = 0; b < 60; b = b + 1) begin
 			blit;

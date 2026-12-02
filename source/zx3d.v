@@ -43,6 +43,10 @@
 //   $0A TRIS     three vertices per triangle, clockwise on screen = front,
 //                back faces are dropped
 //   $0B TRIS2    the same, both faces drawn
+//   $0C WMEM     write an address, low byte first, then bytes for the map
+//                and the textures of WALLS from there on
+//   $0D WALLS    write x, y and direction, six bytes: the view of a maze of
+//                textured walls. zx3d_walls.v has the details.
 //
 // The command stays in force: after $0A every nine bytes are another
 // triangle. The host waits for busy to clear before sending a primitive
@@ -94,19 +98,20 @@ module zx3d (
 	output            mwr_n
 );
 
-	localparam VERSION = 8'h02;
+	localparam VERSION = 8'h03;
 
 	localparam C_IDENT  = 4'h0, C_MATRIX = 4'h1, C_SHADE  = 4'h2,
 	           C_CLEAR  = 4'h3, C_READ   = 4'h4, C_RESULT = 4'h5,
-	           C_CYCLES = 4'h6, C_BLIT = 4'h7;
+	           C_CYCLES = 4'h6, C_BLIT = 4'h7,
+	           C_WMEM  = 4'hC, C_WALLS  = 4'hD;
 	// commands 8-11 carry vertices; the low two bits are the primitive
 	localparam P_POINT = 2'd0, P_LINE = 2'd1, P_TRI = 2'd2;
 
-	localparam S_IDLE = 4'd0, S_CLEAR = 4'd1, S_MAC   = 4'd2, S_DIVI = 4'd3,
-	           S_DIV  = 4'd4, S_DIVE  = 4'd5, S_VERT  = 4'd6, S_LSET = 4'd7,
-	           S_LINE = 4'd8, S_BBOX  = 4'd9, S_AREA  = 4'd10, S_EDGE = 4'd11,
-	           S_TRI  = 4'd12, S_SWAP = 4'd13, S_CLIP = 4'd14,
-	           S_BLIT = 4'd15;
+	localparam S_IDLE = 5'd0, S_CLEAR = 5'd1, S_MAC   = 5'd2, S_DIVI = 5'd3,
+	           S_DIV  = 5'd4, S_DIVE  = 5'd5, S_VERT  = 5'd6, S_LSET = 5'd7,
+	           S_LINE = 5'd8, S_BBOX  = 5'd9, S_AREA  = 5'd10, S_EDGE = 5'd11,
+	           S_TRI  = 5'd12, S_SWAP = 5'd13, S_CLIP = 5'd14,
+	           S_BLIT = 5'd15, S_WALLS = 5'd16;
 
 	//-------------
 	// Bus
@@ -128,7 +133,7 @@ module zx3d (
 	wire wr_data = wr_now & ~a[3];
 	wire rd_done = ~rd_s[1] & rd_s[2];
 
-	reg  [3:0]  state = S_IDLE;
+	reg  [4:0]  state = S_IDLE;
 	reg  [3:0]  cmd   = C_IDENT;
 	reg  [3:0]  idx   = 4'd0;      // parameter or data byte number
 	reg  [4:0]  shade = 5'd16;
@@ -311,10 +316,32 @@ module zx3d (
 			endcase
 	end
 
+	//-------------
+	// WALLS
+	//-------------
+	wire        w_done, w_we;
+	wire [7:0]  w_x;
+	wire [6:0]  w_y;
+	wire [4:0]  w_shade;
+	wire        idle = (state == S_IDLE);
+	zx3d_walls walls (
+		.clk(clk), .reset_n(reset_n),
+		.wr_mem(idle & wr_data & (cmd == C_WMEM)),
+		.wr_pos(idle & wr_data & (cmd == C_WALLS)),
+		.idx(idx[2:0]), .d(d_in), .done(w_done),
+		.we(w_we), .x(w_x), .y(w_y), .shade(w_shade)
+	);
+
+	// The pixel, whoever it is from
+	wire        w_on = (state == S_WALLS);
+	wire [7:0]  ox = w_on ? w_x : px[7:0];
+	wire [6:0]  oy = w_on ? w_y : py[6:0];
+	wire [4:0]  os = w_on ? w_shade : shade;
+
 	// 4x4 ordered dither
 	reg  [3:0]  bayer;
 	always @*
-		case ({py[1:0], px[1:0]})
+		case ({oy[1:0], ox[1:0]})
 		4'h0: bayer = 4'd0;   4'h1: bayer = 4'd8;
 		4'h2: bayer = 4'd2;   4'h3: bayer = 4'd10;
 		4'h4: bayer = 4'd12;  4'h5: bayer = 4'd4;
@@ -325,14 +352,15 @@ module zx3d (
 		4'he: bayer = 4'd13;  4'hf: bayer = 4'd5;
 		endcase
 
-	wire fb_we = (state == S_LINE) ? in_win : (state == S_TRI) & in_tri;
-	wire fb_d  = (state == S_LINE) | (shade > {1'b0, bayer});
+	wire fb_we = (state == S_LINE) ? in_win :
+	             w_on ? w_we : (state == S_TRI) & in_tri;
+	wire fb_d  = (state == S_LINE) | (os > {1'b0, bayer});
 
 	zx3d_fb fb (
 		.clk(clk),
 		.we_a(fb_we),
 		// bit 7 of a screen byte is its leftmost pixel
-		.addr_a({py[6:0], px[7:3], ~px[2:0]}),
+		.addr_a({oy, ox[7:3], ~ox[2:0]}),
 		.d_a(fb_d),
 		.we_b(state == S_CLEAR),
 		.addr_b(fb_a),
@@ -435,8 +463,15 @@ module zx3d (
 							state <= S_BLIT;
 						end
 						endcase
+					C_WMEM:
+						if (idx[1]) idx <= 4'd2;
+					C_WALLS:
+						if (idx[2] & idx[0]) begin
+							idx   <= 4'd0;
+							state <= S_WALLS;
+						end
 					default:
-						if (cmd[3]) begin
+						if (cmd[3:2] == 2'b10) begin
 							v <= {v[15:0], d_in};
 							if (idx[1]) begin
 								idx   <= 4'd0;
@@ -469,6 +504,10 @@ module zx3d (
 					if (col_end) sy <= sy + 1'b1;
 					if (b_last)  state <= S_IDLE;
 				end
+
+			// So does zx3d_walls
+			S_WALLS:
+				if (w_done) state <= S_IDLE;
 
 			// Nine multiplies. The vertex ring turns three times over and
 			// the matrix ring once.

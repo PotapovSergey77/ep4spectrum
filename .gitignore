@@ -77,3 +77,4 @@ work_*/
 testapp/z80test/*.out
 testapp/z80test/*.lst
 testapp/z80test/*.tap
+__pycache__/

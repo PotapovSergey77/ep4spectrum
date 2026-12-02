@@ -271,6 +271,7 @@ set_global_assignment -name VERILOG_FILE source/ps2_intf.v
 set_global_assignment -name VERILOG_FILE source/ep4spectrum.v
 set_global_assignment -name VERILOG_FILE source/ula_port.v
 set_global_assignment -name VERILOG_FILE source/zx3d.v
+set_global_assignment -name VERILOG_FILE source/zx3d_walls.v
 set_global_assignment -name VERILOG_FILE source/video.v
 set_global_assignment -name VERILOG_FILE source/rom48.v
 set_global_assignment -name VERILOG_FILE source/rom_esxdos.v
