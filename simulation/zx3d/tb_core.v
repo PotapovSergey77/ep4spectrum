@@ -156,15 +156,19 @@ module tb_core;
 		f = $fopen(walls ? "walls.txt" : "prims.txt", "r");
 		o = $fopen(walls ? "fb_walls.txt" : "fb.txt", "w");
 		while ($fscanf(f, "%h", w) == 1)
-			case (w[9:8])
-			2'd0: io_wr(8'h67, w[7:0]);
-			2'd1: io_wr(8'h6F, w[7:0]);
-			2'd2: begin
+			case (w[10:8])
+			3'd0: io_wr(8'h67, w[7:0]);
+			3'd1: io_wr(8'h6F, w[7:0]);
+			3'd2: begin
 				io_rd(8'h6F);
 				while (r[7] !== 1'b0) io_rd(8'h6F);
 				if (walls) $display("clocks %0d", dut.cycles);
 			end
-			2'd3: begin
+			3'd4: begin
+				io_rd(8'h67);
+				$display("aim %0d", r);
+			end
+			3'd3: begin
 				io_wr(8'h6F, 8'h04); io_wr(8'h67, 8'd0); io_wr(8'h67, 8'd31);
 				for (k = 0; k < 4096; k = k + 1) begin
 					io_rd(8'h67);

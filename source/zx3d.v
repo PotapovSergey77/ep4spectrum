@@ -44,9 +44,10 @@
 //                back faces are dropped
 //   $0B TRIS2    the same, both faces drawn
 //   $0C WMEM     write an address, low byte first, then bytes for the map
-//                and the textures of WALLS from there on
+//                and the pictures of WALLS from there on
 //   $0D WALLS    write x, y and direction, six bytes: the view of a maze of
-//                textured walls. zx3d_walls.v has the details.
+//                textured walls with sprites in it; read back which
+//                sprite is in the middle. zx3d_walls.v has the details.
 //
 // The command stays in force: after $0A every nine bytes are another
 // triangle. The host waits for busy to clear before sending a primitive
@@ -98,7 +99,7 @@ module zx3d (
 	output            mwr_n
 );
 
-	localparam VERSION = 8'h03;
+	localparam VERSION = 8'h04;
 
 	localparam C_IDENT  = 4'h0, C_MATRIX = 4'h1, C_SHADE  = 4'h2,
 	           C_CLEAR  = 4'h3, C_READ   = 4'h4, C_RESULT = 4'h5,
@@ -320,6 +321,7 @@ module zx3d (
 	// WALLS
 	//-------------
 	wire        w_done, w_we;
+	wire [5:0]  w_aim;
 	wire [7:0]  w_x;
 	wire [6:0]  w_y;
 	wire [4:0]  w_shade;
@@ -328,7 +330,7 @@ module zx3d (
 		.clk(clk), .reset_n(reset_n),
 		.wr_mem(idle & wr_data & (cmd == C_WMEM)),
 		.wr_pos(idle & wr_data & (cmd == C_WALLS)),
-		.idx(idx[2:0]), .d(d_in), .done(w_done),
+		.idx(idx[2:0]), .d(d_in), .done(w_done), .aim(w_aim),
 		.we(w_we), .x(w_x), .y(w_y), .shade(w_shade)
 	);
 
@@ -376,6 +378,8 @@ module zx3d (
 		case (cmd)
 		C_READ:
 			rdata = fb_q;
+		C_WALLS:
+			rdata = {w_aim[5], 2'b00, w_aim[4:0]};
 		C_RESULT:
 			case (idx[1:0])
 			2'd0:    rdata = x2[7:0];

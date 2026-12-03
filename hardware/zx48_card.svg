@@ -1,0 +1,253 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 1490" width="1500" height="1490"><defs>
+<marker id="ain" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#1769aa"/></marker>
+<marker id="bin" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M10 0L0 5L10 10z" fill="#1769aa"/></marker>
+<marker id="aout" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#c0392b"/></marker>
+<marker id="bout" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M10 0L0 5L10 10z" fill="#c0392b"/></marker>
+<marker id="abi" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#7b3fa0"/></marker>
+<marker id="bbi" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M10 0L0 5L10 10z" fill="#7b3fa0"/></marker>
+<marker id="apwr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#2e7d32"/></marker>
+<marker id="bpwr" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M10 0L0 5L10 10z" fill="#2e7d32"/></marker>
+<marker id="actl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#b26a00"/></marker>
+<marker id="bctl" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M10 0L0 5L10 10z" fill="#b26a00"/></marker>
+</defs><rect width="1500" height="1490" fill="#f7f8fa"/>
+<text x="40" y="46" font-size="27" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="600">ZX3D: подключение к краевому разъёму ZX Spectrum 48K</text>
+<text x="40" y="74" font-size="15" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#5c6b7a" font-weight="400">Номер у сигнала — контакт разъёма. A — верхняя сторона платы (детали), B — нижняя. Контакта 5 нет, там ключ.</text>
+<line x1="40" y1="98" x2="80" y2="98" stroke="#1769aa" stroke-width="2.5" marker-end="url(#ain)" />
+<text x="90" y="103" font-size="14" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="400">вход: Спектрум → ПЛИС</text>
+<line x1="310" y1="98" x2="350" y2="98" stroke="#c0392b" stroke-width="2.5" marker-end="url(#aout)" />
+<text x="360" y="103" font-size="14" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="400">выход: ПЛИС → Спектрум</text>
+<line x1="580" y1="98" x2="620" y2="98" stroke="#7b3fa0" stroke-width="2.5" marker-end="url(#abi)" marker-start="url(#bbi)" />
+<text x="630" y="103" font-size="14" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="400">в обе стороны</text>
+<line x1="795" y1="98" x2="835" y2="98" stroke="#b26a00" stroke-width="2.5" marker-end="url(#actl)" />
+<text x="845" y="103" font-size="14" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="400">управление буферами</text>
+<line x1="1065" y1="98" x2="1105" y2="98" stroke="#2e7d32" stroke-width="2.5" marker-end="url(#apwr)" />
+<text x="1115" y="103" font-size="14" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="400">питание</text>
+<rect x="40" y="150" width="400" height="890" rx="6" fill="#fff7e6" stroke="#1b2430" stroke-width="2"/>
+<text x="240.0" y="178" font-size="18" font-family="'Segoe UI',Arial,sans-serif" text-anchor="middle" fill="#1b2430" font-weight="600">Краевой разъём 48K, 5 В</text>
+<rect x="1160" y="150" width="300" height="890" rx="6" fill="#e9f2fb" stroke="#1b2430" stroke-width="2"/>
+<text x="1310.0" y="178" font-size="18" font-family="'Segoe UI',Arial,sans-serif" text-anchor="middle" fill="#1b2430" font-weight="600">ПЛИС, банки 3.3 В</text>
+<text x="770.0" y="178" font-size="18" font-family="'Segoe UI',Arial,sans-serif" text-anchor="middle" fill="#1b2430" font-weight="600">Буферы, питание 3.3 В</text>
+<rect x="640" y="200" width="260" height="122" rx="6" fill="#fff" stroke="#1b2430" stroke-width="2"/>
+<text x="654" y="225" font-size="17" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="600">U1</text>
+<text x="886" y="225" font-size="16" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="end" fill="#1b2430" font-weight="400">74LVC245A</text>
+<text x="654" y="250" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">сторона A: Спектрум</text>
+<text x="654" y="272" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">DIR = D_OUT_n</text>
+<text x="654" y="294" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">/OE = GND</text>
+<text x="58" y="250" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">D0</text>
+<text x="94" y="250" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">6A</text>
+<text x="153" y="250" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">D1</text>
+<text x="189" y="250" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">7A</text>
+<text x="248" y="250" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">D2</text>
+<text x="284" y="250" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">8A</text>
+<text x="343" y="250" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">D3</text>
+<text x="379" y="250" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">11A</text>
+<text x="58" y="275" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">D4</text>
+<text x="94" y="275" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">12A</text>
+<text x="153" y="275" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">D5</text>
+<text x="189" y="275" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">10A</text>
+<text x="248" y="275" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">D6</text>
+<text x="284" y="275" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">9A</text>
+<text x="343" y="275" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">D7</text>
+<text x="379" y="275" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">3A</text>
+<line x1="444" y1="252" x2="636" y2="252" stroke="#7b3fa0" stroke-width="2.5" marker-end="url(#abi)" marker-start="url(#bbi)" />
+<line x1="904" y1="252" x2="1156" y2="252" stroke="#7b3fa0" stroke-width="2.5" marker-end="url(#abi)" marker-start="url(#bbi)" />
+<text x="1174" y="257" font-size="16" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">D[7:0]</text>
+<line x1="904" y1="296" x2="1156" y2="296" stroke="#b26a00" stroke-width="2.5" marker-start="url(#bctl)" />
+<text x="1174" y="301" font-size="16" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">D_OUT_n</text>
+<text x="1446" y="301" font-size="13" font-family="'Segoe UI',Arial,sans-serif" text-anchor="end" fill="#5c6b7a" font-weight="400">0 = на шину</text>
+<rect x="640" y="346" width="260" height="122" rx="6" fill="#fff" stroke="#1b2430" stroke-width="2"/>
+<text x="654" y="371" font-size="17" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="600">U2</text>
+<text x="886" y="371" font-size="16" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="end" fill="#1b2430" font-weight="400">74LVC245A</text>
+<text x="654" y="396" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">сторона A: Спектрум</text>
+<text x="654" y="418" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">DIR = OWN_n</text>
+<text x="654" y="440" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">/OE = GND</text>
+<text x="58" y="396" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">A0</text>
+<text x="94" y="396" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">9B</text>
+<text x="153" y="396" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">A1</text>
+<text x="189" y="396" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">10B</text>
+<text x="248" y="396" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">A2</text>
+<text x="284" y="396" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">11B</text>
+<text x="343" y="396" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">A3</text>
+<text x="379" y="396" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">12B</text>
+<text x="58" y="421" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">A4</text>
+<text x="94" y="421" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">24B</text>
+<text x="153" y="421" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">A5</text>
+<text x="189" y="421" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">23B</text>
+<text x="248" y="421" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">A6</text>
+<text x="284" y="421" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">22B</text>
+<text x="343" y="421" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">A7</text>
+<text x="379" y="421" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">21B</text>
+<line x1="444" y1="398" x2="636" y2="398" stroke="#7b3fa0" stroke-width="2.5" marker-end="url(#abi)" marker-start="url(#bbi)" />
+<line x1="904" y1="398" x2="1156" y2="398" stroke="#7b3fa0" stroke-width="2.5" marker-end="url(#abi)" marker-start="url(#bbi)" />
+<text x="1174" y="403" font-size="16" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">A[7:0]</text>
+<rect x="640" y="492" width="260" height="122" rx="6" fill="#fff" stroke="#1b2430" stroke-width="2"/>
+<text x="654" y="517" font-size="17" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="600">U3</text>
+<text x="886" y="517" font-size="16" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="end" fill="#1b2430" font-weight="400">74LVC245A</text>
+<text x="654" y="542" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">сторона A: Спектрум</text>
+<text x="654" y="564" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">DIR = GND</text>
+<text x="654" y="586" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">/OE = OWN_n</text>
+<text x="58" y="542" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">A8</text>
+<text x="94" y="542" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">26A</text>
+<text x="153" y="542" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">A9</text>
+<text x="189" y="542" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">27B</text>
+<text x="248" y="542" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">A10</text>
+<text x="284" y="542" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">27A</text>
+<text x="343" y="542" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">A11</text>
+<text x="379" y="542" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">28B</text>
+<text x="58" y="567" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">A12</text>
+<text x="94" y="567" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">2B</text>
+<text x="153" y="567" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">A13</text>
+<text x="189" y="567" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">2A</text>
+<text x="248" y="567" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">A14</text>
+<text x="284" y="567" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">1B</text>
+<text x="343" y="567" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">A15</text>
+<text x="379" y="567" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">1A</text>
+<line x1="444" y1="544" x2="636" y2="544" stroke="#c0392b" stroke-width="2.5" marker-start="url(#bout)" />
+<line x1="904" y1="544" x2="1156" y2="544" stroke="#c0392b" stroke-width="2.5" marker-start="url(#bout)" />
+<text x="1174" y="549" font-size="16" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">A[15:8]</text>
+<rect x="640" y="638" width="260" height="146" rx="6" fill="#fff" stroke="#1b2430" stroke-width="2"/>
+<text x="654" y="663" font-size="17" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="600">U4</text>
+<text x="886" y="663" font-size="16" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="end" fill="#1b2430" font-weight="400">74LVC125A</text>
+<text x="654" y="688" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">четыре /OE = OWN_n</text>
+<text x="654" y="710" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">вход /RD   = 3.3 В</text>
+<text x="654" y="732" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">вход /IORQ = 3.3 В</text>
+<text x="280" y="669" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">/MREQ</text>
+<text x="380" y="669" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">16A</text>
+<line x1="444" y1="664" x2="636" y2="664" stroke="#c0392b" stroke-width="2.5" marker-start="url(#bout)" />
+<line x1="904" y1="664" x2="1156" y2="664" stroke="#c0392b" stroke-width="2.5" marker-start="url(#bout)" />
+<text x="1174" y="669" font-size="16" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">MREQ_n</text>
+<text x="280" y="701" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">/WR</text>
+<text x="380" y="701" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">19A</text>
+<line x1="444" y1="696" x2="636" y2="696" stroke="#c0392b" stroke-width="2.5" marker-start="url(#bout)" />
+<line x1="904" y1="696" x2="1156" y2="696" stroke="#c0392b" stroke-width="2.5" marker-start="url(#bout)" />
+<text x="1174" y="701" font-size="16" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">WR_OUT_n</text>
+<text x="280" y="733" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">/RD</text>
+<text x="380" y="733" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">18A</text>
+<line x1="444" y1="728" x2="636" y2="728" stroke="#c0392b" stroke-width="2.5" marker-start="url(#bout)" />
+<text x="280" y="765" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">/IORQ</text>
+<text x="380" y="765" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">17A</text>
+<line x1="444" y1="760" x2="636" y2="760" stroke="#c0392b" stroke-width="2.5" marker-start="url(#bout)" />
+<text x="58" y="690" font-size="13" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#5c6b7a" font-weight="400">строб записи при DMA</text>
+<text x="58" y="754" font-size="13" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#5c6b7a" font-weight="400">держим в 1 при DMA</text>
+<circle cx="970" cy="754" r="4" fill="#b26a00"/>
+<line x1="904" y1="754" x2="1156" y2="754" stroke="#b26a00" stroke-width="2.5" marker-start="url(#bctl)" />
+<text x="1174" y="759" font-size="16" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">OWN_n</text>
+<text x="1446" y="759" font-size="13" font-family="'Segoe UI',Arial,sans-serif" text-anchor="end" fill="#5c6b7a" font-weight="400">0 = шина наша</text>
+<path d="M970 442 H905" fill="none" stroke="#b26a00" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#actl)"/>
+<path d="M970 588 H905" fill="none" stroke="#b26a00" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#actl)"/>
+<path d="M970 754 V442" fill="none" stroke="#b26a00" stroke-width="2" stroke-dasharray="6 4" />
+<text x="980" y="580" font-size="13" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#b26a00" font-weight="400">OWN_n → U2, U3, U4</text>
+<rect x="640" y="808" width="260" height="146" rx="6" fill="#fff" stroke="#1b2430" stroke-width="2"/>
+<text x="654" y="833" font-size="17" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="600">U5</text>
+<text x="886" y="833" font-size="16" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="end" fill="#1b2430" font-weight="400">74LVC245A</text>
+<text x="654" y="858" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">сторона A: Спектрум</text>
+<text x="654" y="880" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">DIR = 3.3 В</text>
+<text x="654" y="902" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">/OE = GND</text>
+<text x="58" y="840" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">/IORQ</text>
+<text x="148" y="840" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">17A</text>
+<text x="253" y="840" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">/RD</text>
+<text x="343" y="840" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">18A</text>
+<text x="58" y="870" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">/WR</text>
+<text x="148" y="870" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">19A</text>
+<text x="253" y="870" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">/M1</text>
+<text x="343" y="870" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">24A</text>
+<text x="58" y="900" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">/INT</text>
+<text x="148" y="900" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">13A</text>
+<text x="253" y="900" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">/BUSACK</text>
+<text x="343" y="900" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">26B</text>
+<text x="58" y="930" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">CK</text>
+<text x="148" y="930" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">8B</text>
+<text x="253" y="930" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">/RESET</text>
+<text x="343" y="930" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">20B</text>
+<line x1="444" y1="880" x2="636" y2="880" stroke="#1769aa" stroke-width="2.5" marker-end="url(#ain)" />
+<text x="540.0" y="870" font-size="13" font-family="'Segoe UI',Arial,sans-serif" text-anchor="middle" fill="#5c6b7a" font-weight="400">8 линий</text>
+<line x1="904" y1="880" x2="1156" y2="880" stroke="#1769aa" stroke-width="2.5" marker-end="url(#ain)" />
+<text x="1174" y="860" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">IORQ_n  RD_n  WR_n  M1_n</text>
+<text x="1174" y="885" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">INT_n  BUSACK_n</text>
+<text x="1174" y="910" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">ZCLK  RESET_n</text>
+<rect x="640" y="974" width="260" height="50" rx="6" fill="#fff" stroke="#1b2430" stroke-width="2"/>
+<text x="654" y="1005" font-size="17" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="600">U6</text>
+<text x="886" y="1005" font-size="16" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="end" fill="#1b2430" font-weight="400">74LVC1G07</text>
+<text x="280" y="1005" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">/BUSRQ</text>
+<text x="380" y="1005" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">19B</text>
+<line x1="444" y1="1000" x2="636" y2="1000" stroke="#c0392b" stroke-width="2.5" marker-start="url(#bout)" />
+<line x1="904" y1="1000" x2="1156" y2="1000" stroke="#c0392b" stroke-width="2.5" marker-start="url(#bout)" />
+<text x="540.0" y="990" font-size="13" font-family="'Segoe UI',Arial,sans-serif" text-anchor="middle" fill="#5c6b7a" font-weight="400">открытый сток</text>
+<text x="1174" y="1005" font-size="16" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">BUSRQ_n</text>
+<rect x="40" y="1070" width="460" height="380" rx="6" fill="#fff" stroke="#1b2430" stroke-width="2"/>
+<text x="60" y="1102" font-size="18" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="600">Питание</text>
+<text x="60" y="1134" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">GND</text>
+<text x="130" y="1134" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">6B 7B 14B</text>
+<text x="240" y="1134" font-size="14" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="400">соединить все три</text>
+<text x="60" y="1160" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">+9 В</text>
+<text x="130" y="1160" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">4B</text>
+<text x="240" y="1160" font-size="14" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="400">на DC-DC со входом до 20 В</text>
+<rect x="60" y="1185" width="90" height="58" rx="6" fill="#edf7ee" stroke="#2e7d32" stroke-width="2"/>
+<text x="105.0" y="1210" font-size="15" font-family="'Segoe UI',Arial,sans-serif" text-anchor="middle" fill="#1b2430" font-weight="600">+9 В</text>
+<text x="105.0" y="1231" font-size="13" font-family="'Segoe UI',Arial,sans-serif" text-anchor="middle" fill="#5c6b7a" font-weight="400">4B</text>
+<rect x="195" y="1185" width="110" height="58" rx="6" fill="#edf7ee" stroke="#2e7d32" stroke-width="2"/>
+<text x="250.0" y="1210" font-size="15" font-family="'Segoe UI',Arial,sans-serif" text-anchor="middle" fill="#1b2430" font-weight="600">DC-DC</text>
+<text x="250.0" y="1231" font-size="13" font-family="'Segoe UI',Arial,sans-serif" text-anchor="middle" fill="#5c6b7a" font-weight="400">→ 5 В, 1 А</text>
+<rect x="350" y="1185" width="130" height="58" rx="6" fill="#edf7ee" stroke="#2e7d32" stroke-width="2"/>
+<text x="415.0" y="1210" font-size="15" font-family="'Segoe UI',Arial,sans-serif" text-anchor="middle" fill="#1b2430" font-weight="600">плата ПЛИС</text>
+<text x="415.0" y="1231" font-size="13" font-family="'Segoe UI',Arial,sans-serif" text-anchor="middle" fill="#5c6b7a" font-weight="400">→ 3.3 В</text>
+<line x1="154" y1="1214" x2="191" y2="1214" stroke="#2e7d32" stroke-width="2.5" marker-end="url(#apwr)" />
+<line x1="309" y1="1214" x2="346" y2="1214" stroke="#2e7d32" stroke-width="2.5" marker-end="url(#apwr)" />
+<text x="60" y="1274" font-size="14" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="400">U1–U6 питаются от 3.3 В, у каждой 100 нФ рядом</text>
+<text x="60" y="1295" font-size="14" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="400">с выводом питания и 10 мкФ на всю группу.</text>
+<text x="60" y="1316" font-size="14" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="400">Для первых опытов вместо DC-DC возьмите</text>
+<text x="60" y="1337" font-size="14" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="400">отдельный блок 5 В: линия 4B не подключена,</text>
+<text x="60" y="1358" font-size="14" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="400">земли соединены.</text>
+<text x="60" y="1379" font-size="14" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="400"></text>
+<text x="60" y="1400" font-size="14" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="400">+5 В (3B) с разъёма не брать: стабилизатор</text>
+<text x="60" y="1421" font-size="14" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="400">компьютера и так нагружен.</text>
+<rect x="520" y="1070" width="460" height="380" rx="6" fill="#fff" stroke="#1b2430" stroke-width="2"/>
+<text x="540" y="1102" font-size="18" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="600">Подтяжки</text>
+<text x="540" y="1134" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">OWN_n</text>
+<text x="670" y="1134" font-size="14" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="400">10 кОм → 3.3 В</text>
+<text x="540" y="1159" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">D_OUT_n</text>
+<text x="670" y="1159" font-size="14" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="400">10 кОм → 3.3 В</text>
+<text x="540" y="1184" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">BUSRQ_n</text>
+<text x="670" y="1184" font-size="14" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="400">10 кОм → 3.3 В, вход U6</text>
+<text x="540" y="1209" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">/BUSRQ</text>
+<text x="670" y="1209" font-size="14" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="400">4.7 кОм → +5 В (3B)</text>
+<text x="540" y="1234" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">/MREQ /WR</text>
+<text x="670" y="1234" font-size="14" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="400">10 кОм → +5 В (3B)</text>
+<text x="540" y="1259" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">/RD /IORQ</text>
+<text x="670" y="1259" font-size="14" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="400">10 кОм → +5 В (3B)</text>
+<text x="540" y="1302" font-size="14" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="400">Первые три держат карту отключённой от шины,</text>
+<text x="540" y="1323" font-size="14" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="400">пока ПЛИС не загрузила прошивку.</text>
+<text x="540" y="1344" font-size="14" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="400">Остальные держат линии в 1, пока шина</text>
+<text x="540" y="1365" font-size="14" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="400">переходит от процессора к карте и обратно.</text>
+<text x="540" y="1386" font-size="14" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="400">Их ток — единственное, что берётся с 3B.</text>
+<rect x="1000" y="1070" width="460" height="380" rx="6" fill="#fdf0ee" stroke="#c0392b" stroke-width="2"/>
+<text x="1020" y="1102" font-size="18" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="600">Не подключать</text>
+<text x="1020" y="1134" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">-5 В</text>
+<text x="1110" y="1134" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">20A</text>
+<text x="1230" y="1134" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">+12 В</text>
+<text x="1355" y="1134" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">22A</text>
+<text x="1020" y="1159" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">12 В ~</text>
+<text x="1110" y="1159" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">23A</text>
+<text x="1230" y="1159" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">/ROMCS</text>
+<text x="1355" y="1159" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">25B</text>
+<text x="1020" y="1184" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">/IORQGE</text>
+<text x="1110" y="1184" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">13B</text>
+<text x="1230" y="1184" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">/WAIT</text>
+<text x="1355" y="1184" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">21A</text>
+<text x="1020" y="1209" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">/NMI</text>
+<text x="1110" y="1209" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">14A</text>
+<text x="1230" y="1209" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">/HALT</text>
+<text x="1355" y="1209" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">15A</text>
+<text x="1020" y="1234" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">/RFSH</text>
+<text x="1110" y="1234" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">25A</text>
+<text x="1230" y="1234" font-size="15" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#1b2430" font-weight="600">VIDEO Y V U</text>
+<text x="1355" y="1234" font-size="14" font-family="Consolas,'DejaVu Sans Mono',monospace" text-anchor="start" fill="#5c6b7a" font-weight="400">15B–18B</text>
+<text x="1020" y="1276" font-size="14" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="400">-5, +12 и 12 В ~ сожгут буферы при замыкании:</text>
+<text x="1020" y="1297" font-size="14" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="400">эти контакты на ответной части лучше удалить.</text>
+<text x="1020" y="1318" font-size="14" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="400">На соседних 3B и 4B — +5 и +9 В.</text>
+<text x="1020" y="1339" font-size="14" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="400"></text>
+<text x="1020" y="1360" font-size="14" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="400">Нумерация: если смотреть на компьютер сзади,</text>
+<text x="1020" y="1381" font-size="14" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="400">контакт 1 справа. Ключ (5) ближе к нему.</text>
+<text x="1020" y="1402" font-size="14" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="400">До первого включения прозвоните 6B, 7B, 14B</text>
+<text x="1020" y="1423" font-size="14" font-family="'Segoe UI',Arial,sans-serif" text-anchor="start" fill="#1b2430" font-weight="400">на землю, а 3B и 4B проверьте вольтметром.</text>
+</svg>
