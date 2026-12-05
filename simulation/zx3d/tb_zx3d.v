@@ -209,7 +209,7 @@ module tb_zx3d;
 		if (vid_ack && z3d.on && vid_a[12:9] == 4'b1100 && (vid.vcounter[9:1] < 128 || vid.line_wrap)
 		    && vid.next_line < 129) begin
 			fetched = fetched + 1;
-			if (vid_d !== shown(cram[{z3d.show, line[6:0], vid_a[4:0]}], z3d.odd ^ line[0], z3d.odd2 ^ line[1])) begin
+			if (vid_d !== shown(cram[{z3d.show, line[6:0], vid_a[4:0]}], z3d.odd ^ line[1], z3d.odd2 ^ line[2])) begin
 				wrong = wrong + 1;
 				if (wrong < 10) $display("line %0d column %0d: %02x at T %0d", line, vid_a[4:0], vid_d, z3d.hc / 8);
 			end

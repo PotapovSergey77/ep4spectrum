@@ -2,7 +2,7 @@
 ;
 ; Copyright (c) 2026 Sergey Potapov (potapov.sergey.77@gmail.com)
 ;
-; For a 128K with a board of version 15. The board holds the town, and a picture
+; For a 128K with a board of version 16. The board holds the town, and a picture
 ; of it costs the Z80 eight bytes for where the eye is. The cars and the
 ; people are lists of triangles in our memory, which the board reads by
 ; itself; HIDE then puts the houses back that stand in front of them.
@@ -258,7 +258,7 @@ prb1:   in a,(P_DATA)
         inc hl
         djnz prb1
         in a,(P_DATA)
-        cp 15                   ; carry: older
+        cp 16                   ; carry: older
         ld de,t_old
         jr c,prb2
         ret
@@ -1522,7 +1522,7 @@ squares:
 t_two:  db "128K",0
 t_one:  db "48K",0
 t_none: db "NO ZX3D BOARD ON 103,111",0
-t_old:  db "THIS BOARD IS TOO OLD: NEEDS 15",0
+t_old:  db "THIS BOARD IS TOO OLD: NEEDS 16",0
 
 ; In the high three bits, the colour of each of objs: in one page
 inks:   db $60,$a0,$20,$80,$c0,$60,$a0,$80

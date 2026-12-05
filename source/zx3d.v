@@ -85,10 +85,6 @@
 // address with MREQ still high, and the cycle here waits with it, exactly
 // as the CPU's would. Outputs follow a CLK edge by two to three clocks.
 //
-// BLIT also lets go of it while the ULA is fetching a line of the screen, as
-// a copy into a contended bank would only stand there with the clock held,
-// and the CPU, running outside them, can use that time.
-//
 // The board lets go of the bus for as long as INT is low. The pulse is 32
 // T-states and a copy is thousands, so a board that sat through it would
 // cost the program a frame interrupt each time.
@@ -133,9 +129,10 @@
 // what is behind it for half the time, and the triangle's two colours in turn
 // for the rest, every other time it is there: so it keeps its hue, at half the
 // strength.
-// Every other line
-// is a frame behind, so that it is the lines that flicker and not the house.
-// It costs the bus a write for every such strip of every line.
+// Every other pair of lines is a frame behind, so that it is the lines that
+// flicker and not the house. It costs the bus a write for every such strip of
+// every other line: in single lines it was half as much again as a picture
+// could afford at 25 a second.
 //
 // The ULA reads an attribute again for each of the eight lines of its cell,
 // so BEAM changes it in between: the top 128 lines of the screen, at 50
@@ -207,7 +204,7 @@ module zx3d (
 `ifdef ZX3D_MAZE
 	localparam VERSION = 8'h04, LAST = 3'd5;
 `else
-	localparam VERSION = 8'h0F, LAST = 3'd7;
+	localparam VERSION = 8'h10, LAST = 3'd7;
 `endif
 
 	localparam C_IDENT  = 4'h0, C_MATRIX = 4'h1, C_SHADE  = 4'h2,
@@ -413,8 +410,6 @@ module zx3d (
 	reg  [7:0]  vc = 8'd128;
 	reg         t228 = 1'b0;
 	wire        hc_end = (hc == (t228 ? 11'd1823 : 11'd1791));
-	// No write of BLIT can start now and be over before the ULA fetches
-	wire        fetch  = (vc < 8'd192) & (hc >= (t228 ? 11'd760 : 11'd728));
 	// The strips of line vc that differ from those of the one above
 	reg         sc = 1'b0;          // there are more to look at
 	reg         rdy = 1'b0;         // sx does, and bc is its colour
@@ -423,13 +418,13 @@ module zx3d (
 	reg  [3:0]  above;
 	assign ba = {show, vc[6:3], vc[2:0] - {2'b00, ph == 2'd0}, sx};
 	// What bq comes to. With ph at 1 it is the line above's.
-	wire [1:0]  lb   = vc[1:0] - {1'b0, ph == 2'd1};
-	wire        turn = odd ^ lb[0];
+	wire [2:0]  lb   = vc[2:0] - {2'b00, ph == 2'd1};
+	wire        turn = odd ^ lb[1];
 	wire        tri_c = |bq[6:4];
 	wire        whole = tri_c & bq[7] & bq[3];
 	reg  [3:0]  cc, tc;             // bright, green, red, blue
 	always @*
-		case ({mix[2], whole ? turn : odd2 ^ lb[1], bq[6:4]})
+		case ({mix[2], whole ? turn : odd2 ^ lb[2], bq[6:4]})
 		5'b10001: cc = 4'b0010;
 		5'b11001: cc = 4'b1001;
 		5'b10011: cc = 4'b0101;
@@ -528,7 +523,7 @@ module zx3d (
 			B_OFF: begin
 				lrd <= lst;
 				bm  <= rdy;
-				if (ak_s[1] & (rdy | (in_s[1] & (lst | ((state == S_BLIT) & ~sync & ~fetch)))))
+				if (ak_s[1] & (rdy | (in_s[1] & (lst | ((state == S_BLIT) & ~sync)))))
 					bst <= B_REQ;
 			end
 			// BEAM holds on here while it looks for the next strip
@@ -559,7 +554,7 @@ module zx3d (
 				if (ck_up) begin
 					if (bm)
 						bst <= rdy ? B_T1 : B_REQ;
-					else if ((lrd ? ~lst : b_last | fetch) | ~in_s[1])
+					else if ((lrd ? ~lst : b_last) | ~in_s[1])
 						bst <= B_OFF;
 					else if (rdy) begin
 						bm  <= 1'b1;
