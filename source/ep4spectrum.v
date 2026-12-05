@@ -352,10 +352,10 @@ module ep4spectrum (
 	wire            zx3d_own;
 	wire    [15:0]  zx3d_ma;
 	wire    [7:0]   zx3d_do;
-	wire            zx3d_mreq_n, zx3d_wr_n;
+	wire            zx3d_mreq_n, zx3d_wr_n, zx3d_rd_n;
 	assign cpu_m1_n    = z80_m1_n    | zx3d_own;
 	assign cpu_ioreq_n = z80_ioreq_n | zx3d_own;
-	assign cpu_rd_n    = z80_rd_n    | zx3d_own;
+	assign cpu_rd_n    = zx3d_own ? zx3d_rd_n   : z80_rd_n;
 	assign cpu_rfsh_n  = z80_rfsh_n  | zx3d_own;
 	assign cpu_mreq_n  = zx3d_own ? zx3d_mreq_n : z80_mreq_n;
 	assign cpu_wr_n    = zx3d_own ? zx3d_wr_n   : z80_wr_n;
@@ -621,13 +621,16 @@ module ep4spectrum (
 	reg  [16:0] boot_zero_addr   = 17'd0;
 	wire        boot_zero_wr = boot_zero_active & boot_settle_done;
 
-	// During the boot copy the ROM follows the copy counter; afterwards
-	// it follows the CPU, so the DivMMC fixed 8K can be served straight
-	// from block RAM (see the cpu_di mux).
+	// Read by the copy and by nothing else. After it the accelerator has
+	// the memory for the colours of its pictures.
+	wire [12:0] zx3d_ca, zx3d_ba;
+	wire [7:0]  zx3d_cd;
+	wire [3:0]  zx3d_cwe;
 	rom_esxdos rom_esx (
-		.address(boot_copy_addr[12:0]),
+		.address(boot_copy_active ? boot_copy_addr[12:0] : zx3d_ba),
 		.clock(clock),
-		.q(boot_copy_rom_do)
+		.q(boot_copy_rom_do),
+		.ca(zx3d_ca), .cd(zx3d_cd), .cwe(zx3d_cwe)
 	);
 
 	// Advance exactly one byte per CPU slot, at the end of the slot.
@@ -1916,7 +1919,7 @@ module ep4spectrum (
 		.clk(clock),
 		.reset_n(reset_n),
 		.a(cpu_a[7:0]),
-		.d_in(cpu_do),
+		.d_in(zx3d_own ? mem_do : z80_do),
 		.d_out(zx3d_do),
 		.d_oe(zx3d_oe),
 		.iorq_n(cpu_ioreq_n),
@@ -1930,7 +1933,10 @@ module ep4spectrum (
 		.own(zx3d_own),
 		.ma(zx3d_ma),
 		.mmreq_n(zx3d_mreq_n),
-		.mwr_n(zx3d_wr_n)
+		.mwr_n(zx3d_wr_n),
+		.mrd_n(zx3d_rd_n),
+		.ca(zx3d_ca), .cd(zx3d_cd), .cwe(zx3d_cwe),
+		.ba(zx3d_ba), .bq(boot_copy_rom_do)
 	);
 
 	// CPU data bus mux

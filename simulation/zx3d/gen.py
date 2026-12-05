@@ -55,8 +55,15 @@ def screen():
 BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
 
 
-def project(m, d, v):
+def place(m, v):
+    """PLACE: the offset and the distance it leaves behind"""
     r = [sum(m[3 * i + j] * v[j] for j in range(3)) >> 6 for i in range(3)]
+    return (r[0], r[1]), r[2] & 0x7FF
+
+
+def project(m, d, v, off=(0, 0)):
+    r = [sum(m[3 * i + j] * v[j] for j in range(3)) >> 6 for i in range(3)]
+    r = [r[0] + off[0], r[1] + off[1], r[2]]
     zc = r[2] + d
     if zc <= 0:
         return None
@@ -86,7 +93,9 @@ def line(fb, a, b):
             y += sy
 
 
-def tri(fb, p, shade, both):
+def tri(fb, p, shade, both, at=None, ink=0):
+    """at: the 32x128 strips, as in zx3d.v. Bit 7 of the shade is for a lamp"""
+    lamp, shade = shade >> 7, shade & 31
     a, b, c = p
     area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
     if area == 0 or (area < 0 and not both):
@@ -97,9 +106,17 @@ def tri(fb, p, shade, both):
             if all(s * ((v[0] - u[0]) * (y - u[1]) - (v[1] - u[1]) * (x - u[0])) >= 0
                    for u, v in ((a, b), (b, c), (c, a))):
                 fb[y][x] = 1 if shade > BAYER[y & 3][x & 3] else 0
+                n = y * 32 + (x >> 3)
+                if shade and lamp and x & 7 == 2:
+                    at[n] = at[n] & 0x8F | 0x20
+                if shade and ink and not lamp and x & 7 == 1:
+                    at[n] = at[n] & 0x87 | ink << 4 | 8
+                if shade and ink and not lamp and x & 7 == 6:
+                    at[n] = at[n] & 0x0F | ink << 4 | 0x80
 
 
-SCENES, PRIMS = 40, 12
+SCENES, PRIMS = int(os.environ.get('SCENES', 40)), 12
+LISTS = 24                      # more scenes, of triangles read by DMA
 
 
 def scenes():
@@ -111,8 +128,28 @@ def scenes():
             kind = rnd.choice((9, 10, 11))
             lim = 127 if big else 60
             m = [rnd.randint(-128, 127) if big else rnd.randint(-64, 64) for _ in range(9)]
-            yield s, kind, m, rnd.randint(60, 255), rnd.randint(0, 16), \
+            yield s, kind, m, rnd.randint(60, 255), rnd.randint(0, 16) | rnd.randrange(8) << 5, \
                 [[rnd.randint(-lim, lim) for _ in range(3)] for _ in range(2 if kind == 9 else 3)]
+
+
+def lists():
+    """(PLACE's matrix, place, matrix, address, [(shade, three vertices)])"""
+    rnd = random.Random(5)
+    at = 0x8000
+    for s in range(LISTS):
+        m = [rnd.randint(-64, 64) for _ in range(9)]
+        while True:
+            c = [rnd.randint(-100, 100) for _ in range(9)]
+            at3 = [rnd.randint(-1000, 1000) for _ in range(3)]
+            off, d = place(c, at3)
+            if max(map(abs, off)) < min(2000, 2 * d) and 90 < d < 1200 and sum(c[6 + i] * at3[i] for i in range(3)) >> 6 == d:
+                break
+        if s % 4 == 0:
+            m = [x >> 2 for x in m]
+        t = [(rnd.randint(0, 16) | rnd.choice((0, 0, 128)), [[rnd.randint(-60, 60) for _ in range(3)] for _ in range(3)])
+             for _ in range(rnd.choice((1, 2, 7, 30, 60)))]
+        yield c, at3, m, at, t
+        at += 10 * len(t) + rnd.randrange(300)
 
 
 def prims():
@@ -132,14 +169,26 @@ def prims():
             for v in vs:
                 f.write(''.join('0%02x\n' % (x & 255) for x in v) + '200\n')
         f.write('300\n')
+        g = open('list.txt', 'w')
+        for c, p3, m, at, ts in lists():
+            f.write('103\n200\n101\n' + ''.join('0%02x\n' % (x & 255) for x in c + [0]))
+            f.write('105\n' + ''.join('0%02x\n0%02x\n' % (x & 255, x >> 8 & 255) for x in p3) + '200\n')
+            f.write('101\n' + ''.join('0%02x\n' % (x & 255) for x in m))
+            f.write('10e\n0%02x\n0%02x\n0%02x\n200\n300\n' % (at & 255, at >> 8, len(ts)))
+            g.write('@%04x\n' % at + ''.join('%02x\n' % (x & 255) for sh, vs in ts for x in [sh] + sum(vs, [])))
+        g.close()
 
 
 def check():
     got = [int(x, 16) for x in open('fb.txt')]
-    assert len(got) == SCENES * 4096, 'short fb.txt: %d bytes' % len(got)
-    fbs = [[[0] * 256 for _ in range(128)] for _ in range(SCENES)]
+    assert len(got) == (SCENES + LISTS) * 4096, 'short fb.txt: %d bytes' % len(got)
+    fbs = [[[0] * 256 for _ in range(128)] for _ in range(SCENES + LISTS)]
     drawn = rejected = 0
+    ats, ink = [], 0
     for s, kind, m, d, sh, vs in scenes():
+        if len(ats) == s:           # CLEAR comes before SHADE
+            ats.append([ink] * 4096)
+        ink = sh >> 5
         p = [project(m, d, v) for v in vs]
         if None in p:
             rejected += 1
@@ -148,9 +197,19 @@ def check():
         if kind == 9:
             line(fbs[s], *p)
         else:
-            tri(fbs[s], p, sh, kind == 11)
+            tri(fbs[s], p, sh & 31, kind == 11, ats[s], ink)
+    for s, (c, p3, m, at, ts) in enumerate(lists()):
+        off, d = place(c, p3)
+        ats.append([ink] * 4096)
+        for sh, vs in ts:
+            p = [project(m, d, v, off) for v in vs]
+            if None in p:
+                rejected += 1
+            else:
+                drawn += 1
+                tri(fbs[SCENES + s], p, sh, False, ats[SCENES + s], ink)
     bad = lit = 0
-    for s in range(SCENES):
+    for s in range(SCENES + LISTS):
         for y in range(128):
             for c in range(32):
                 w = sum(fbs[s][y][c * 8 + i] << (7 - i) for i in range(8))
@@ -160,9 +219,15 @@ def check():
                     bad += 1
                     if bad < 6:
                         print('scene %d line %d column %d: got %02x want %02x' % (s, y, c, g, w))
+    was = [int(x, 16) for x in open('at.txt')]
+    assert len(was) == 4096 * len(ats)
+    cells = sum(a != b for a, b in zip(was, sum(ats, [])))
+    print('%d strips of %d colours, %d differ: %s' % (len(was), len(set(was)), cells, 'FAIL' if cells else 'PASS'))
+    bad += cells
     print('%d primitives drawn, %d rejected, %d pixels lit, %d bytes differ: %s'
           % (drawn, rejected, lit, bad, 'FAIL' if bad else 'PASS'))
     sys.exit(bad != 0)
 
 
-globals()[sys.argv[1]]()
+if __name__ == '__main__':
+    globals()[sys.argv[1]]()

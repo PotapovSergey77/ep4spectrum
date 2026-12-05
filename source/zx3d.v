@@ -25,13 +25,27 @@
 //
 //   $00 IDENT    read "Z3D", version
 //   $01 MATRIX   write 9 elements, row by row, signed, 64 = 1.0,
-//                then the distance to the object, unsigned
-//   $02 SHADE    write 0 (black) .. 16 (white), for triangles
-//   $03 CLEAR    blank the frame buffer and zero the cycle counter
+//                then the distance to the object, unsigned. Without that
+//                tenth byte the object stays where PLACE has put it.
+//   $02 SHADE    write 0 (black) .. 16 (white), for triangles; in the high
+//                three bits the colour they give to the strips they are in,
+//                as in an attribute, or 0 to leave those alone
+//   $03 CLEAR    blank the frame buffer and zero the cycle counter; all the
+//                strips take the colour of SHADE
 //   $04 READ     write first and last byte column (0-31), then read the
 //                picture: left to right, top to bottom
 //   $05 RESULT   read the last vertex: screen x, screen y, depth (low bytes)
+//       PLACE    write where an object is, seen from the eye: three numbers
+//                of 11 bits, signed, low byte first. The matrix, given a
+//                distance of 0, turns them into how far it is to the right,
+//                below and in front, and everything drawn from then on is
+//                there, until a matrix comes with a distance.
 //   $06 CYCLES   read the clocks spent busy since CLEAR, 24 bits, low first
+//       BEAM     write the screen, as for BLIT, with bit 0 set to have the
+//                colours of the picture just drawn on it from now on, or
+//                clear to stop, bit 1 for a town that is not bright, 2 for it
+//                mixed, 3 for the triangles mixed. Each of these bytes changes the two sets of
+//                colours over: best after the interrupt, and CLEAR next.
 //   $07 BLIT     copy part of the picture to the screen by DMA. Write first
 //                and last byte column, first and last line of the picture,
 //                the screen line to start at, and last the screen: $40, or
@@ -48,6 +62,18 @@
 //   $0D WALLS    write x, y and direction, six bytes: the view of a maze of
 //                textured walls with sprites in it; read back which
 //                sprite is in the middle. zx3d_walls.v has the details.
+//       CITY     the same code in version 5: write x, y, direction, height
+//                and horizon, eight bytes: a town from the air or from the
+//                street. zx3d_city.v has the details.
+//   $0E LIST     write an address, low byte first, and a number, 1-255: the
+//                board reads that many triangles from memory by DMA, ten
+//                bytes each, a shade and three vertices, and draws them as
+//                TRIS does. The last byte starts it, and TRIS is the command
+//                in force afterwards. Bit 7 of a shade is for a lamp: red,
+//                whatever SHADE says.
+//   $0F HIDE     write a distance, as t >> 8 in zx3d_city.v: the houses of the
+//                last CITY that are nearer than that, once more over what has
+//                been drawn since. Version 6.
 //
 // The command stays in force: after $0A every nine bytes are another
 // triangle. The host waits for busy to clear before sending a primitive
@@ -59,13 +85,82 @@
 // address with MREQ still high, and the cycle here waits with it, exactly
 // as the CPU's would. Outputs follow a CLK edge by two to three clocks.
 //
+// BLIT also lets go of it while the ULA is fetching a line of the screen, as
+// a copy into a contended bank would only stand there with the clock held,
+// and the CPU, running outside them, can use that time.
+//
 // The board lets go of the bus for as long as INT is low. The pulse is 32
 // T-states and a copy is thousands, so a board that sat through it would
 // cost the program a frame interrupt each time.
 //
+// Colours. The picture is one bit a pixel, and beside it there is a colour
+// for every strip of 8x1, always bright and on black. Nobody can know what a
+// strip is mostly made of without counting, so it goes by single pixels:
+//
+//   sky       any pixel of it gives the strip to the sky. That is solid and
+//             everything on it is dithered in its colour, so that what stands
+//             out against it has the edge that was drawn.
+//   town      the first pixel of the strip, for CITY and HIDE alike; the sky
+//             comes later along a line, and is a colour of the town that no
+//             house has, blue
+//   triangles have it if both the second and the seventh pixel are theirs, so
+//             that their colour falls short of their edge and never goes past
+//             it. With one of them it is an edge, and mixed it is half theirs
+//             and half what is behind. Black ones, the shadows, leave it alone.
+//   lamps     are triangles on something like that, and take the strip from
+//             it if the third pixel is theirs
+//
+// None of it needs to know what was there: the four fields of a strip are
+// only ever written, each by its own pixels, and BEAM puts them together.
+//
+// BEAM can have the town not bright, so that it is quiet and the triangles
+// stand out, and then also mixed: two colours in turn, a frame each, are a
+// third one to the eye. They are chosen to be about as light as each other,
+// as it is the lightness that flickers and not the hue:
+//
+//   town   red      green and bright red       khaki
+//          magenta  green and bright magenta   mauve
+//          cyan     cyan and white             grey blue
+//          yellow   yellow and white           sand
+//          sky      bright cyan and white      pale
+//   cars   blue     red and bright blue        purple
+//          magenta  cyan and bright magenta    lavender
+//          green    white and bright green     pale green
+//          cyan     green and cyan             teal
+//          yellow   yellow and bright green    lime
+//
+// Red stays bright red for the lamps, and white bright white. An edge is
+// what is behind it for half the time, and the triangle's two colours in turn
+// for the rest, every other time it is there: so it keeps its hue, at half the
+// strength.
+// Every other line
+// is a frame behind, so that it is the lines that flicker and not the house.
+// It costs the bus a write for every such strip of every line.
+//
+// The ULA reads an attribute again for each of the eight lines of its cell,
+// so BEAM changes it in between: the top 128 lines of the screen, at 50
+// frames a second, whatever else is going on. From the moment the beam is out
+// of the picture on the right the board looks which colours of the next line
+// are not those of this one, and writes those, 3 T-states each. The first
+// line of a cell is written whole, as the memory still has the last one's of
+// the frame before. All 32 fit before the beam is back, or nearly: the rest
+// are still well in front of it.
+//
+// Where the beam is comes from INT and from counting clk, eight to a T-state
+// here; a card with a clock of its own will need it at 28MHz to the line, or
+// another count. Lines are 224 T-states or 228, and which it is shows at INT:
+// with the wrong one it comes half a line off.
+//
+// There are two sets of colours, the one BEAM shows and the one that is being
+// drawn: 8192 strips of eight bits: the colour of the town, 3 for the second
+// pixel, 6-4 the triangles' colour and 7 for the seventh pixel. They are on the other side of
+// two ports here, ca to cwe for drawing and ba to bq for BEAM, because in the
+// Spectrum there is block RAM that has nothing to do once it has booted.
+//
 // Arithmetic, all of it exact and reproducible in software:
 //
-//   r  = (m0*x + m1*y + m2*z) >> 6          rounding down
+//   r  = (m0*x + m1*y + m2*z) >> 6          rounding down, plus for x and
+//                                           y what PLACE has found
 //   zc = rz + distance
 //   sx = 128 + sign(rx) * ((|rx| * 128) / zc)     truncating
 //   sy =  64 + sign(ry) * ((|ry| * 128) / zc)     y points down
@@ -96,15 +191,30 @@ module zx3d (
 	output            own,      // ours to drive: ma, d_out, mreq and wr
 	output     [15:0] ma,
 	output            mmreq_n,
-	output            mwr_n
+	output            mwr_n,
+	output            mrd_n,
+
+	// The strips' colours: RAM read and written at clk
+	output     [12:0] ca,
+	output     [7:0]  cd,
+	output     [3:0]  cwe,          // for bits 7, 6-4, 3, 2-0
+	output     [12:0] ba,
+	input      [7:0]  bq
 );
 
-	localparam VERSION = 8'h04;
+	// One of two worlds: the town, or the maze when ZX3D_MAZE is defined.
+	// There is not the room for both in an EP4CE6 with a Spectrum.
+`ifdef ZX3D_MAZE
+	localparam VERSION = 8'h04, LAST = 3'd5;
+`else
+	localparam VERSION = 8'h0F, LAST = 3'd7;
+`endif
 
 	localparam C_IDENT  = 4'h0, C_MATRIX = 4'h1, C_SHADE  = 4'h2,
 	           C_CLEAR  = 4'h3, C_READ   = 4'h4, C_RESULT = 4'h5,
-	           C_CYCLES = 4'h6, C_BLIT = 4'h7,
-	           C_WMEM  = 4'hC, C_WALLS  = 4'hD;
+	           C_CYCLES = 4'h6, C_BLIT = 4'h7, C_TRIS = 4'hA,
+	           C_WMEM  = 4'hC, C_WALLS  = 4'hD,
+	           C_LIST  = 4'hE, C_HIDE   = 4'hF;
 	// commands 8-11 carry vertices; the low two bits are the primitive
 	localparam P_POINT = 2'd0, P_LINE = 2'd1, P_TRI = 2'd2;
 
@@ -117,8 +227,8 @@ module zx3d (
 	//-------------
 	// Bus
 	//-------------
+	reg  [4:0]  state = S_IDLE;
 	wire sel = ~iorq_n & m1_n & (a[7:4] == 4'h6) & (a[2:0] == 3'h7);
-	assign d_oe = (sel & ~rd_n) | own;
 
 	// Bit 1 is the settled strobe and bit 2 its past. A write is taken two
 	// clocks into the strobe, with data and address long stable; a read
@@ -134,14 +244,24 @@ module zx3d (
 	wire wr_data = wr_now & ~a[3];
 	wire rd_done = ~rd_s[1] & rd_s[2];
 
-	reg  [4:0]  state = S_IDLE;
 	reg  [3:0]  cmd   = C_IDENT;
 	reg  [3:0]  idx   = 4'd0;      // parameter or data byte number
 	reg  [4:0]  shade = 5'd16;
+	reg  [2:0]  ink   = 3'd0;      // of the triangles' strips
+	reg         lamp  = 1'b0;
 	reg         bad   = 1'b0;      // the last vertex was rejected
 	reg  [23:0] cycles = 24'd0;
 
-	wire busy = (state != S_IDLE);
+	// LIST: the bus master below reads bytes and hands them in here, where
+	// they go the way of the CPU's
+	reg         lst = 1'b0;         // there are more to come
+	reg  [15:0] lp;                 // where from
+	reg  [7:0]  lcnt;               // triangles left
+	reg         lshade;             // the next byte is a shade
+	wire        fed;                // here is one
+	wire        take = wr_data | fed;
+
+	wire busy = (state != S_IDLE) | lst;
 
 	//-------------
 	// Transform
@@ -150,8 +270,9 @@ module zx3d (
 	// multiply, so there is no nine-way multiplexer in front of the
 	// multiplier and both are back where they started afterwards.
 	reg  [71:0] m;                 // m[71:64] is the next element
-	reg  [23:0] v;                 // v[23:16] is the next coordinate
-	reg  [7:0]  zdist;
+	reg  [32:0] v;                 // v[32:22] is the next coordinate
+	reg  [10:0] zdist;
+	reg  [11:0] tx, ty;            // added to rx and ry
 	reg  [3:0]  n;                 // step within the state
 	reg signed [17:0] acc;
 	reg signed [11:0] rx, ry, zc;
@@ -228,7 +349,7 @@ module zx3d (
 			end
 		default: begin
 			mul_a = {{3{m[71]}}, m[71:64]};
-			mul_b = {{3{v[23]}}, v[23:16]};
+			mul_b = v[32:22];
 		end
 		endcase
 	end
@@ -258,50 +379,175 @@ module zx3d (
 	//-------------
 	// Bus master
 	//-------------
-	localparam B_OFF = 3'd0, B_INT = 3'd1, B_WAIT = 3'd2, B_REQ = 3'd3,
-	           B_T1  = 3'd4, B_T2  = 3'd5, B_T3   = 3'd6;
+	localparam B_OFF = 3'd0, B_REQ = 3'd1, B_T1 = 3'd2, B_T2 = 3'd3, B_T3 = 3'd4;
 	reg  [2:0]  bst = B_OFF;
 	reg  [6:0]  yend;               // last line of the picture to copy
 	reg  [7:0]  sy;                 // line on the screen
 	reg  [2:0]  page;               // A15-A13 of the screen
-	reg         strobe = 1'b0;      // MREQ and WR
+	reg         sync = 1'b0;        // BLIT is to wait for INT
+	reg         strobe = 1'b0;      // MREQ and WR, or RD
+	reg         lrd = 1'b0;         // this is for LIST
+	reg         bm = 1'b0;          // no, for BEAM
 	reg  [2:0]  ck = 3'd0;
-	reg  [1:0]  in_s = 2'b11, ak_s = 2'b11;
+	reg  [2:0]  in_s = 3'b111;
+	reg  [1:0]  ak_s = 2'b11;
 	always @(posedge clk) begin
 		ck   <= {ck[1:0], zclk};
-		in_s <= {in_s[0], int_n};
+		in_s <= {in_s[1:0], int_n};
 		ak_s <= {ak_s[0], busak_n};
 	end
 	wire ck_up = ck[1] & ~ck[2];
 	wire ck_dn = ~ck[1] & ck[2];
 	wire b_last = col_end & (fb_a[11:5] == yend);
-	wire b_step = (bst == B_T3) & ck_up;    // a byte is done
+	wire b_step = (bst == B_T3) & ck_up & ~bm;      // a byte is done
+	wire busy_draw = (state != S_IDLE);
+	wire reads = lrd & ~bm;
+
+	// BEAM: where it is. hc is 0 one T-state after the ULA's last fetch of a
+	// line, and vc is then the line of the picture that comes next.
+	reg         on = 1'b0, show = 1'b0, bpg;
+	reg  [2:0]  mix;                // triangles, town mixed, not bright
+	reg         odd = 1'b0;         // a frame
+	reg         odd2 = 1'b0;        // and every other pair of them
+	reg  [10:0] hc = 11'd0;
+	reg  [7:0]  vc = 8'd128;
+	reg         t228 = 1'b0;
+	wire        hc_end = (hc == (t228 ? 11'd1823 : 11'd1791));
+	// No write of BLIT can start now and be over before the ULA fetches
+	wire        fetch  = (vc < 8'd192) & (hc >= (t228 ? 11'd760 : 11'd728));
+	// The strips of line vc that differ from those of the one above
+	reg         sc = 1'b0;          // there are more to look at
+	reg         rdy = 1'b0;         // sx does, and bc is its colour
+	reg  [1:0]  ph;
+	reg  [4:0]  sx;
+	reg  [3:0]  above;
+	assign ba = {show, vc[6:3], vc[2:0] - {2'b00, ph == 2'd0}, sx};
+	// What bq comes to. With ph at 1 it is the line above's.
+	wire [1:0]  lb   = vc[1:0] - {1'b0, ph == 2'd1};
+	wire        turn = odd ^ lb[0];
+	wire        tri_c = |bq[6:4];
+	wire        whole = tri_c & bq[7] & bq[3];
+	reg  [3:0]  cc, tc;             // bright, green, red, blue
+	always @*
+		case ({mix[2], whole ? turn : odd2 ^ lb[1], bq[6:4]})
+		5'b10001: cc = 4'b0010;
+		5'b11001: cc = 4'b1001;
+		5'b10011: cc = 4'b0101;
+		5'b11011: cc = 4'b1011;
+		5'b10100: cc = 4'b0111;
+		5'b11100: cc = 4'b1100;
+		5'b10101: cc = 4'b0100;
+		5'b11101: cc = 4'b0101;
+		5'b10110: cc = 4'b0110;
+		5'b11110: cc = 4'b1100;
+		default:  cc = {1'b1, bq[6:4]};
+		endcase
+	always @*
+		case ({mix[1], turn, bq[2:0]})
+		5'b00001, 5'b01001, 5'b10001: tc = 4'b1101;
+		5'b11001: tc = 4'b1111;
+		5'b10010, 5'b10011: tc = 4'b0100;
+		5'b11010: tc = 4'b1010;
+		5'b11011: tc = 4'b1011;
+		5'b11101: tc = 4'b0111;
+		5'b11110: tc = 4'b0111;
+		default:  tc = {~mix[0], bq[2:0]};
+		endcase
+	wire [3:0]  bc = whole | (tri_c & (bq[7] | bq[3]) & mix[2] & ~turn) ? cc : tc;
+	// and the one on the bus
+	reg  [8:0]  bx;
+	reg  [3:0]  bd;
+	wire load = ck_up & bm & rdy & ((bst == B_T3) | ((bst == B_REQ) & ~ak_s[1]));
+	always @(posedge clk or negedge reset_n)
+		if (reset_n == 1'b0) begin
+			sc  <= 1'b0;
+			rdy <= 1'b0;
+		end else begin
+			hc <= hc + 1'b1;
+			if (hc_end) begin
+				hc  <= 11'd0;
+				vc  <= vc + 1'b1;
+				ph  <= 2'd0;
+				sx  <= 5'd0;
+				rdy <= 1'b0;
+				sc  <= on & ((vc[7] == 1'b0 & vc[6:0] != 7'd127) | (&vc));
+			end else if (load) begin
+				bx  <= {vc[6:3], sx};
+				bd  <= bc;
+				rdy <= 1'b0;
+				ph  <= 2'd0;
+				sx  <= sx + 1'b1;
+				sc  <= ~&sx;
+			end else if (sc & ~rdy)
+				case (ph)
+				2'd0: ph <= 2'd1;
+				2'd1: begin
+					above <= bc;
+					ph    <= 2'd2;
+				end
+				default:
+					if (bc != above || vc[2:0] == 3'd0)
+						rdy <= 1'b1;
+					else begin
+						ph <= 2'd0;
+						sx <= sx + 1'b1;
+						sc <= ~&sx;
+					end
+				endcase
+			// 14361 T-states to the first one the ULA contends, or 14335
+			if (~in_s[1] & in_s[2]) begin
+				odd <= ~odd;
+				odd2 <= odd2 ^ odd;
+				hc <= {5'b01100, t228, t228, 4'b0000};
+				vc <= {7'b1100000, t228};
+				if (&hc[10:9]) t228 <= ~t228;
+			end
+		end
 
 	assign own     = (bst == B_T1) | (bst == B_T2) | (bst == B_T3);
 	assign busrq_n = ~(own | (bst == B_REQ));
-	assign ma      = {page, sy[7:6], sy[2:0], sy[5:3], fb_a[4:0]};
+	assign ma      = bm  ? {bpg, 6'b101100, bx} :
+	                 lrd ? lp : {page, sy[7:6], sy[2:0], sy[5:3], fb_a[4:0]};
 	assign mmreq_n = ~strobe;
-	assign mwr_n   = ~strobe;
+	assign mwr_n   = ~strobe | reads;
+	assign mrd_n   = ~strobe | ~reads;
+	assign d_oe    = (sel & ~rd_n) | (own & ~reads);
+	// As the CPU does, half way through T3 with the strobes still low
+	assign fed     = (bst == B_T3) & ck_dn & strobe & reads;
 
 	always @(posedge clk or negedge reset_n) begin
 		if (reset_n == 1'b0) begin
 			bst    <= B_OFF;
 			strobe <= 1'b0;
+			lrd    <= 1'b0;
+			bm     <= 1'b0;
 		end else
 			case (bst)
-			B_OFF:
-				if (state == S_IDLE && wr_data && cmd == C_BLIT && idx == 4'd5)
-					bst <= d_in[0] ? B_INT : B_WAIT;
-			B_INT:
-				if (~in_s[1]) bst <= B_WAIT;
-			// Off the bus until the interrupt is over and the CPU has it
-			// back
-			B_WAIT:
-				if (in_s[1] & ak_s[1]) bst <= B_REQ;
+			// Off the bus until the CPU has it back, and for LIST and BLIT
+			// until the interrupt is over
+			B_OFF: begin
+				lrd <= lst;
+				bm  <= rdy;
+				if (ak_s[1] & (rdy | (in_s[1] & (lst | ((state == S_BLIT) & ~sync & ~fetch)))))
+					bst <= B_REQ;
+			end
+			// BEAM holds on here while it looks for the next strip
 			B_REQ:
-				if (~ak_s[1] & ck_up) bst <= B_T1;
+				if (bm & ~sc)
+					bst <= B_OFF;
+				else if (~ak_s[1] & ck_up & (~bm | rdy))
+					bst <= B_T1;
+			// A triangle may be being drawn. Waiting for it must not take
+			// the interrupt away either.
 			B_T1:
-				if (ck_up) begin
+				if (reads & busy_draw) begin
+					if (~in_s[1])
+						bst <= B_OFF;
+					else if (rdy) begin
+						bm  <= 1'b1;
+						bst <= B_REQ;
+					end
+				end else if (ck_up) begin
 					strobe <= 1'b1;
 					bst    <= B_T2;
 				end
@@ -310,7 +556,17 @@ module zx3d (
 			// The strobes go half a T-state before the address does
 			B_T3: begin
 				if (ck_dn) strobe <= 1'b0;
-				if (ck_up) bst <= b_last ? B_OFF : in_s[1] ? B_T1 : B_WAIT;
+				if (ck_up) begin
+					if (bm)
+						bst <= rdy ? B_T1 : B_REQ;
+					else if ((lrd ? ~lst : b_last | fetch) | ~in_s[1])
+						bst <= B_OFF;
+					else if (rdy) begin
+						bm  <= 1'b1;
+						bst <= B_REQ;
+					end else
+						bst <= B_T1;
+				end
 			end
 			default:
 				bst <= B_OFF;
@@ -318,18 +574,31 @@ module zx3d (
 	end
 
 	//-------------
-	// WALLS
+	// WALLS or CITY
 	//-------------
 	wire        w_done, w_we;
 	wire [5:0]  w_aim;
 	wire [7:0]  w_x;
 	wire [6:0]  w_y;
 	wire [4:0]  w_shade;
+	wire        w_sky;
+	wire [2:0]  w_ink;
+`ifdef ZX3D_MAZE
+	assign w_sky = 1'b0;
+	assign w_ink = 3'b111;
+`endif
 	wire        idle = (state == S_IDLE);
-	zx3d_walls walls (
+`ifdef ZX3D_MAZE
+	zx3d_walls world (
+`else
+	zx3d_city world (
+`endif
 		.clk(clk), .reset_n(reset_n),
 		.wr_mem(idle & wr_data & (cmd == C_WMEM)),
 		.wr_pos(idle & wr_data & (cmd == C_WALLS)),
+`ifndef ZX3D_MAZE
+		.wr_hide(idle & wr_data & (cmd == C_HIDE)), .sk(w_sky), .ink(w_ink),
+`endif
 		.idx(idx[2:0]), .d(d_in), .done(w_done), .aim(w_aim),
 		.we(w_we), .x(w_x), .y(w_y), .shade(w_shade)
 	);
@@ -370,6 +639,20 @@ module zx3d (
 		.q_b(fb_q)
 	);
 
+	// And the strip
+	wire       blank = (state == S_CLEAR);
+	wire       t_on  = (state == S_TRI);
+	wire       t_we  = t_on & in_tri & (|shade) & (lamp | (|ink));
+	wire       one   = (t_we & ~lamp) | (w_on & w_we);
+	assign ca  = {~show, blank ? fb_a : {oy, ox[7:3]}};
+	assign cd  = {t_on, {3{t_on}} & (lamp ? 3'b010 : ink), t_on,
+	              ~w_on ? ink : w_sky ? 3'b001 : w_ink};
+	assign cwe = {4{blank}} |
+	             {one & (ox[2:0] == 3'd6),
+	              lamp & t_on ? t_we & (ox[2:0] == 3'd2) : one & (ox[2:0] == 3'd1 | ox[2:0] == 3'd6),
+	              one & (ox[2:0] == 3'd1),
+	              w_on & w_we & (w_sky | ox[2:0] == 3'd0)};
+
 	//-------------
 	// Reads
 	//-------------
@@ -400,7 +683,7 @@ module zx3d (
 			default: rdata = VERSION;
 			endcase
 		endcase
-	assign d_out = own ? fb_q : a[3] ? {busy, 6'b000000, bad} : rdata;
+	assign d_out = own ? (bm ? {1'b0, bd[3], 3'b000, bd[2:0]} : fb_q) : a[3] ? {busy, 6'b000000, bad} : rdata;
 
 	//-------------
 	// The machine
@@ -414,10 +697,21 @@ module zx3d (
 			bad    <= 1'b0;
 			bad_prim <= 1'b0;
 			shade  <= 5'd16;
+			ink    <= 3'd0;
+			lamp   <= 1'b0;
+			sync   <= 1'b0;
+			show   <= 1'b0;
+			on     <= 1'b0;
 			cycles <= 24'd0;
+			lst    <= 1'b0;
 		end else begin
+			// the address holds until the strobes are gone
+			if (b_step & lrd)
+				lp <= lp + 1'b1;
 			if (busy)
 				cycles <= cycles + 1'b1;
+			if (~in_s[1])
+				sync <= 1'b0;
 
 			case (state)
 			S_IDLE: begin
@@ -433,17 +727,24 @@ module zx3d (
 					end
 				end
 
-				if (wr_data) begin
+				// LIST's shades go past the vertices' counter
+				if (fed) lshade <= 1'b0;
+				if (fed & lshade)
+					{lamp, shade} <= {d_in[7], d_in[4:0]};
+				else if (take) begin
 					idx <= idx + 1'b1;
 					case (cmd)
 					C_MATRIX:
-						if (idx[3] & idx[0]) begin
-							zdist <= d_in;
-							idx  <= 4'd0;
-						end else
-							m <= {m[63:0], d_in};
+						case (idx)
+						4'd9: begin
+							zdist <= {3'b000, d_in};
+							tx    <= 12'd0;
+							ty    <= 12'd0;
+						end
+						default: m <= {m[63:0], d_in};
+						endcase
 					C_SHADE:
-						shade <= d_in[4:0];
+						{lamp, ink, shade} <= {1'b0, d_in};
 					C_READ: begin
 						if (idx[0] == 1'b0) begin
 							col0 <= d_in[4:0];
@@ -463,25 +764,64 @@ module zx3d (
 						3'd4: sy   <= d_in;
 						default: begin
 							page  <= d_in[7:5];
+							sync  <= d_in[0];
 							idx   <= 4'd0;
 							state <= S_BLIT;
 						end
 						endcase
+					C_CYCLES: begin         // BEAM
+						show <= ~show;
+						on   <= d_in[0];
+						mix  <= d_in[3:1];
+						bpg  <= d_in[7];
+					end
 					C_WMEM:
 						if (idx[1]) idx <= 4'd2;
 					C_WALLS:
-						if (idx[2] & idx[0]) begin
+						if (idx[2:0] == LAST) begin
 							idx   <= 4'd0;
 							state <= S_WALLS;
 						end
+					C_LIST:
+						case (idx[1:0])
+						2'd0: lp[7:0]  <= d_in;
+						2'd1: lp[15:8] <= d_in;
+						default: begin
+							lcnt   <= d_in;
+							lst    <= 1'b1;
+							lshade <= 1'b1;
+							idx    <= 4'd0;
+							cmd    <= C_TRIS;
+						end
+						endcase
+					C_RESULT: begin         // PLACE
+						if (idx[0]) v[10:8] <= d_in[2:0];
+						else        v <= {v[21:0], 3'b000, d_in};
+						if (idx[2] & idx[0]) begin
+							idx   <= 4'd0;
+							n     <= 4'd0;
+							acc   <= {tx, 6'd0};
+							state <= S_MAC;
+						end
+					end
+					C_HIDE: begin
+						idx   <= 4'd0;
+						state <= S_WALLS;
+					end
 					default:
 						if (cmd[3:2] == 2'b10) begin
-							v <= {v[15:0], d_in};
+							v <= {v[21:0], {3{d_in[7]}}, d_in};
 							if (idx[1]) begin
 								idx   <= 4'd0;
 								n     <= 4'd0;
-								acc   <= 18'd0;
+								acc   <= {tx, 6'd0};
 								state <= S_MAC;
+								// the third vertex from memory
+								if (nvert == 2'd2 && lst) begin
+									lcnt   <= lcnt - 1'b1;
+									lshade <= 1'b1;
+									if (lcnt == 8'd1) lst <= 1'b0;
+								end
 							end
 						end
 					endcase
@@ -517,15 +857,15 @@ module zx3d (
 			// the matrix ring once.
 			S_MAC: begin
 				m   <= {m[63:0], m[71:64]};
-				v   <= {v[15:0], v[23:16]};
+				v   <= {v[21:0], v[32:22]};
 				n   <= n + 1'b1;
 				acc <= mac;
-				if (n == 4'd2 || n == 4'd5 || n == 4'd8)
-					acc <= 18'd0;
+				if (n == 4'd2) acc <= {ty, 6'd0};
+				if (n == 4'd5) acc <= 18'd0;
 				if (n == 4'd2) rx <= mac[17:6];
 				if (n == 4'd5) ry <= mac[17:6];
 				if (n == 4'd8) begin
-					zc    <= $signed(mac[17:6]) + $signed({4'b0000, zdist});
+					zc    <= $signed(mac[17:6]) + $signed({1'b0, zdist});
 					axis  <= 1'b0;
 					bad   <= 1'b0;
 					state <= S_DIVI;
@@ -538,6 +878,12 @@ module zx3d (
 				rem  <= 12'd0;
 				dcnt <= 5'd17;
 				state <= S_DIV;
+				if (cmd == C_RESULT) begin
+					tx    <= rx;
+					ty    <= ry;
+					zdist <= zc[10:0];
+					state <= S_IDLE;
+				end
 			end
 
 			S_DIV: begin

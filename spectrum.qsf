@@ -275,6 +275,9 @@ set_global_assignment -name VERILOG_FILE source/ep4spectrum.v
 set_global_assignment -name VERILOG_FILE source/ula_port.v
 set_global_assignment -name VERILOG_FILE source/zx3d.v
 set_global_assignment -name VERILOG_FILE source/zx3d_walls.v
+set_global_assignment -name VERILOG_FILE source/zx3d_city.v
+# For the maze instead of the town:
+# set_global_assignment -name VERILOG_MACRO "ZX3D_MAZE=1"
 set_global_assignment -name VERILOG_FILE source/video.v
 set_global_assignment -name VERILOG_FILE source/rom48.v
 set_global_assignment -name VERILOG_FILE source/rom_esxdos.v
@@ -292,4 +295,4 @@ set_instance_assignment -name PARTITION_HIERARCHY root_partition -to | -section_
 # a few tens of picoseconds of zero, and an unrelated change to the CPU
 # was enough to tip it. The path is an input delay on the memory bus,
 # not logic we can shorten, so the placement is what has to move.
-set_global_assignment -name SEED 3
+set_global_assignment -name SEED 1

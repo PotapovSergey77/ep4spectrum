@@ -2,7 +2,8 @@
 //
 // Copyright (c) 2026 Sergey Potapov (potapov.sergey.77@gmail.com)
 //
-// With +WALLS the scenes are walls.py's, and that is all.
+// With +WALLS the scenes are walls.py's, with +CITY city.py's, and that is
+// all.
 //
 // The bus runs on its own 3.5MHz clock, deliberately not a fraction of
 // the core's, because on a card it will not be one.
@@ -22,13 +23,29 @@ module tb_core;
 	reg        iorq_n = 1'b1, rd_n = 1'b1, wr_n = 1'b1;
 	wire [7:0] q;
 	wire       oe;
-	wire       busrq_n, own, mreq_n, mwr_n;
+	wire       busrq_n, own, mreq_n, mwr_n, mrd_n;
 	wire [15:0] ma;
 	reg        busak_n = 1'b1, int_n = 1'b1, zclk = 1'b1;
-	zx3d dut (.clk(clk), .reset_n(reset_n), .a(a), .d_in(d), .d_out(q),
+	reg [7:0] lmem [0:65535];       // what LIST reads
+	// The strips' colours
+	reg  [7:0] cram [0:8191];
+	reg  [7:0] bq;
+	wire [12:0] ca, ba;
+	wire [7:0] cd;
+	wire [3:0] cwe;
+	always @(posedge clk) begin
+		if (cwe[0]) cram[ca][2:0] <= cd[2:0];
+		if (cwe[1]) cram[ca][3]   <= cd[3];
+		if (cwe[2]) cram[ca][6:4] <= cd[6:4];
+		if (cwe[3]) cram[ca][7]   <= cd[7];
+		bq <= cram[ba];
+	end
+	zx3d dut (.clk(clk), .reset_n(reset_n), .a(a),
+		.d_in(~own ? d : mrd_n ? 8'hxx : lmem[ma]), .d_out(q),
 		.d_oe(oe), .iorq_n(iorq_n), .m1_n(1'b1), .rd_n(rd_n), .wr_n(wr_n),
 		.zclk(zclk), .int_n(int_n), .busak_n(busak_n), .busrq_n(busrq_n),
-		.own(own), .ma(ma), .mmreq_n(mreq_n), .mwr_n(mwr_n));
+		.own(own), .ma(ma), .mmreq_n(mreq_n), .mwr_n(mwr_n), .mrd_n(mrd_n),
+		.ca(ca), .cd(cd), .cwe(cwe), .ba(ba), .bq(bq));
 
 	// CLK, now and then held high in a T1: address out, MREQ not yet low
 	integer errs = 0, tstates = 0, seed = 7, stalls = 0, held = 0;
@@ -55,6 +72,7 @@ module tb_core;
 	// The memory, and what a write has to look like
 	reg [7:0] scr [0:65535];
 	reg [7:0] pic [0:4095];
+	reg reading; integer nrd = 0;
 	real t_a, t_fall, t_rise; integer nwr = 0; reg [15:0] wa; reg [7:0] wd;
 	initial begin t_a = 0; t_rise = 0; end
 	task bad(input [8*40:1] why);
@@ -67,12 +85,17 @@ module tb_core;
 		t_fall = $realtime; wa = ma; wd = q;
 		if (!own || busak_n) bad("MREQ without the bus");
 		if ($realtime - t_a < 0.7*T) bad("address late");
-		#1 if (mwr_n) bad("MREQ without WR");
+		#1 if (mwr_n == mrd_n) bad("MREQ without WR or RD");
+		reading = ~mrd_n;
 	end
 	always @(posedge mreq_n) if (reset_n) begin
 		if ($realtime - t_fall < 1.2*T) bad("strobe short");
-		if (q !== wd || ma !== wa) bad("data moved under WR");
-		scr[wa] = wd; nwr = nwr + 1;
+		if (ma !== wa) bad("address moved");
+		if (reading) nrd = nrd + 1;
+		else begin
+			if (q !== wd) bad("data moved under WR");
+			scr[wa] = wd; nwr = nwr + 1;
+		end
 	end
 	always @(posedge own) if (busak_n) bad("bus taken, not given");
 	always @(posedge busak_n) if (own) bad("still driving");
@@ -147,19 +170,27 @@ module tb_core;
 	end
 	endtask
 
-	integer f, o, k, n;
+	integer f, o, c, k, n;
 	reg walls;
 	reg [11:0] w;
 	initial begin
 		#1000 reset_n = 1'b1; #1000;
-		walls = $test$plusargs("WALLS");
-		f = $fopen(walls ? "walls.txt" : "prims.txt", "r");
-		o = $fopen(walls ? "fb_walls.txt" : "fb.txt", "w");
+		$readmemh("list.txt", lmem);
+		walls = $test$plusargs("WALLS") || $test$plusargs("CITY");
+		f = $fopen($test$plusargs("CITY") ? "city.txt" : walls ? "walls.txt" : "prims.txt", "r");
+		o = $fopen($test$plusargs("CITY") ? "fb_city.txt" : walls ? "fb_walls.txt" : "fb.txt", "w");
+		c = $fopen($test$plusargs("CITY") ? "at_city.txt" : walls ? "at_walls.txt" : "at.txt", "w");
 		while ($fscanf(f, "%h", w) == 1)
 			case (w[10:8])
 			3'd0: io_wr(8'h67, w[7:0]);
 			3'd1: io_wr(8'h6F, w[7:0]);
 			3'd2: begin
+				// LIST: not a word from the CPU until it is back on the bus
+				while (dut.lst) begin
+					#(T*(100 + ($random(seed) & 1023)));
+					int_n = 1'b0; #(32*T) int_n = 1'b1;
+				end
+				while (!busrq_n || !busak_n) #(T);
 				io_rd(8'h6F);
 				while (r[7] !== 1'b0) io_rd(8'h6F);
 				if (walls) $display("clocks %0d", dut.cycles);
@@ -175,9 +206,12 @@ module tb_core;
 					$fdisplay(o, "%02x", r);
 					pic[k] = r;
 				end
+				// and the colours, which only BEAM can get out
+				for (k = 0; k < 4096; k = k + 1) $fdisplay(c, "%02x", cram[{~dut.show, k[11:0]}]);
 			end
 			endcase
-		$fclose(o);
+		$fclose(o); $fclose(c);
+		if (!walls) $display("LIST %0d bytes read", nrd);
 		if (walls) $finish;
 		n = 0;
 		for (b = 0; b < 60; b = b + 1) begin
